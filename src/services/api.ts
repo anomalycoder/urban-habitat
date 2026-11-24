@@ -19,7 +19,7 @@ import {
   INITIAL_REVIEWS,
 } from "./mockData";
 
-// In-memory persistent state during session
+// In-memory fallback state during tests/offline
 let productsState: Product[] = [...INITIAL_PRODUCTS];
 let ordersState: Order[] = [...INITIAL_ORDERS];
 let sellersState: SellerProfile[] = [...INITIAL_SELLERS];
@@ -53,10 +53,25 @@ export const DELIVERY_OPTIONS: DeliveryOption[] = [
   },
 ];
 
-const SIMULATE_LATENCY = 150; // ms
+const API_BASE = (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_API_BASE_URL) || "/api/v1";
 
-function delay(ms = SIMULATE_LATENCY) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T | null> {
+  try {
+    const res = await fetch(`${API_BASE}${endpoint}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      },
+      credentials: "include",
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    }
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
 }
 
 export const api = {
@@ -67,9 +82,30 @@ export const api = {
     page: number;
     totalPages: number;
   }> {
-    await delay();
-    let result = [...productsState].filter((p) => p.isActive && p.isApproved);
+    const params = new URLSearchParams();
+    if (filters.searchQuery) params.append("searchQuery", filters.searchQuery);
+    if (filters.roomCategory && filters.roomCategory !== "all") params.append("roomCategory", filters.roomCategory);
+    if (filters.category && filters.category !== "all") params.append("category", filters.category);
+    if (filters.collection && filters.collection !== "all") params.append("collection", filters.collection);
+    if (filters.minPrice !== undefined) params.append("minPrice", String(filters.minPrice));
+    if (filters.maxPrice !== undefined) params.append("maxPrice", String(filters.maxPrice));
+    if (filters.inStockOnly) params.append("inStockOnly", "true");
+    if (filters.readyToShipOnly) params.append("readyToShipOnly", "true");
+    if (filters.sortBy) params.append("sortBy", filters.sortBy);
 
+    const remote = await request<{
+      items: Product[];
+      total: number;
+      page: number;
+      totalPages: number;
+    }>(`/products?${params.toString()}`);
+
+    if (remote) {
+      return remote;
+    }
+
+    // Fallback in-memory
+    let result = [...productsState].filter((p) => p.isActive && p.isApproved);
     if (filters.searchQuery) {
       const q = filters.searchQuery.toLowerCase();
       result = result.filter(
@@ -80,38 +116,30 @@ export const api = {
           p.roomCategory.toLowerCase().includes(q)
       );
     }
-
     if (filters.roomCategory && filters.roomCategory !== "all") {
       result = result.filter((p) => p.roomCategory === filters.roomCategory);
     }
-
     if (filters.category && filters.category !== "all") {
       result = result.filter((p) => p.category === filters.category);
     }
-
     if (filters.collection && filters.collection !== "all") {
       result = result.filter((p) => p.collections.includes(filters.collection!));
     }
-
     if (filters.minPrice !== undefined) {
       result = result.filter((p) => p.basePrice >= filters.minPrice!);
     }
-
     if (filters.maxPrice !== undefined) {
       result = result.filter((p) => p.basePrice <= filters.maxPrice!);
     }
-
     if (filters.inStockOnly) {
       result = result.filter((p) =>
         p.variants.some((v) => v.stockQuantity - v.reservedQuantity > 0)
       );
     }
-
     if (filters.readyToShipOnly) {
       result = result.filter((p) => p.leadTimeWeeks <= 1);
     }
 
-    // Sorting
     switch (filters.sortBy) {
       case "price-asc":
         result.sort((a, b) => a.basePrice - b.basePrice);
@@ -123,13 +151,9 @@ export const api = {
         result.sort((a, b) => b.rating - a.rating);
         break;
       case "newest":
-        result.sort(
-          (a, b) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
+        result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         break;
       default:
-        // Featured
         break;
     }
 
@@ -142,22 +166,24 @@ export const api = {
   },
 
   async getProductBySlug(slug: string): Promise<Product | null> {
-    await delay();
+    const remote = await request<Product>(`/products/slug/${encodeURIComponent(slug)}`);
+    if (remote) return remote;
     const product = productsState.find((p) => p.slug === slug);
     return product || null;
   },
 
   async getProductById(id: string): Promise<Product | null> {
-    await delay();
+    const remote = await request<Product>(`/products/${encodeURIComponent(id)}`);
+    if (remote) return remote;
     const product = productsState.find((p) => p.id === id);
     return product || null;
   },
 
   async getRelatedProducts(productId: string): Promise<Product[]> {
-    await delay();
+    const remote = await request<Product[]>(`/products/${encodeURIComponent(productId)}/related`);
+    if (remote) return remote;
     const target = productsState.find((p) => p.id === productId);
     if (!target) return productsState.slice(0, 4);
-
     return productsState
       .filter((p) => p.id !== productId && p.roomCategory === target.roomCategory)
       .slice(0, 4);
@@ -165,12 +191,21 @@ export const api = {
 
   // REVIEWS
   async getProductReviews(productId: string): Promise<Review[]> {
-    await delay();
+    const remote = await request<Review[]>(`/reviews/products/${encodeURIComponent(productId)}`);
+    if (remote) return remote;
     return reviewsState.filter((r) => r.productId === productId);
   },
 
   async addReview(reviewData: Omit<Review, "id" | "date" | "verifiedPurchase">): Promise<Review> {
-    await delay();
+    const remote = await request<Review>("/reviews", {
+      method: "POST",
+      body: JSON.stringify(reviewData),
+    });
+    if (remote) {
+      reviewsState = [remote, ...reviewsState];
+      return remote;
+    }
+
     const newReview: Review = {
       ...reviewData,
       id: `rev-${Date.now()}`,
@@ -183,12 +218,14 @@ export const api = {
 
   // ORDERS & CHECKOUT
   async getCustomerOrders(customerId: string): Promise<Order[]> {
-    await delay();
+    const remote = await request<Order[]>(`/orders?customerId=${encodeURIComponent(customerId)}`);
+    if (remote) return remote;
     return ordersState.filter((o) => o.customerId === customerId);
   },
 
   async getOrderById(orderId: string): Promise<Order | null> {
-    await delay();
+    const remote = await request<Order>(`/orders/${encodeURIComponent(orderId)}`);
+    if (remote) return remote;
     return ordersState.find((o) => o.id === orderId || o.orderNumber === orderId) || null;
   },
 
@@ -204,10 +241,18 @@ export const api = {
     totalAmount: number;
     deliveryTier: DeliveryTier;
     shippingAddress: ShippingAddress;
-    paymentToken: string; // Simulated token
+    paymentToken: string;
   }): Promise<Order> {
-    await delay(300);
+    const remote = await request<Order>("/orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (remote) {
+      ordersState = [remote, ...ordersState];
+      return remote;
+    }
 
+    // Fallback simulation
     const orderNumber = `FV-2026-${Math.floor(10000 + Math.random() * 90000)}`;
     const newOrder: Order = {
       id: `ord-${Date.now()}`,
@@ -241,37 +286,27 @@ export const api = {
       createdAt: new Date().toISOString(),
     };
 
-    // Decrement stock in state
-    for (const item of payload.items) {
-      const prod = productsState.find((p) => p.id === item.productId);
-      if (prod) {
-        const v = prod.variants.find((v) => v.id === item.variantId);
-        if (v && v.stockQuantity >= item.quantity) {
-          v.stockQuantity -= item.quantity;
-        }
-      }
-    }
-
     ordersState = [newOrder, ...ordersState];
     return newOrder;
   },
 
   // SELLER PORTAL API
   async getSellerProfile(sellerId: string): Promise<SellerProfile | null> {
-    await delay();
+    const remote = await request<SellerProfile>(`/sellers/${encodeURIComponent(sellerId)}/profile`);
+    if (remote) return remote;
     return sellersState.find((s) => s.id === sellerId) || null;
   },
 
   async getSellerProducts(sellerId: string): Promise<Product[]> {
-    await delay();
+    const remote = await request<Product[]>(`/sellers/${encodeURIComponent(sellerId)}/products`);
+    if (remote) return remote;
     return productsState.filter((p) => p.sellerId === sellerId);
   },
 
   async getSellerOrders(sellerId: string): Promise<Order[]> {
-    await delay();
-    return ordersState.filter((o) =>
-      o.items.some((item) => item.sellerId === sellerId)
-    );
+    const remote = await request<Order[]>(`/sellers/${encodeURIComponent(sellerId)}/orders`);
+    if (remote) return remote;
+    return ordersState.filter((o) => o.items.some((item) => item.sellerId === sellerId));
   },
 
   async updateProductInventory(
@@ -279,7 +314,15 @@ export const api = {
     variantId: string,
     newStock: number
   ): Promise<boolean> {
-    await delay();
+    const remote = await request<{ success: boolean; newStock: number }>(
+      `/sellers/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}/inventory`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ newStock }),
+      }
+    );
+    if (remote?.success) return true;
+
     const prod = productsState.find((p) => p.id === productId);
     if (!prod) return false;
     const variant = prod.variants.find((v) => v.id === variantId);
@@ -292,7 +335,15 @@ export const api = {
     sellerId: string,
     productData: Partial<Product>
   ): Promise<Product> {
-    await delay();
+    const remote = await request<Product>(`/sellers/${encodeURIComponent(sellerId)}/products`, {
+      method: "POST",
+      body: JSON.stringify(productData),
+    });
+    if (remote) {
+      productsState = [remote, ...productsState];
+      return remote;
+    }
+
     const seller = sellersState.find((s) => s.id === sellerId);
     const newProduct: Product = {
       id: `prod-${Date.now()}`,
@@ -300,9 +351,7 @@ export const api = {
       sellerName: seller?.businessName || "Artisan Workshop",
       sellerRating: 5.0,
       title: productData.title || "Untitled Furniture Piece",
-      slug: (productData.title || "untitled-piece")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-"),
+      slug: (productData.title || "untitled-piece").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
       tagline: productData.tagline || "Handcrafted architectural piece.",
       description: productData.description || "",
       basePrice: productData.basePrice || 1000,
@@ -327,7 +376,7 @@ export const api = {
       leadTimeWeeks: productData.leadTimeWeeks || 2,
       requiresFreight: true,
       isActive: true,
-      isApproved: false, // Must be approved by admin!
+      isApproved: false,
       createdAt: new Date().toISOString(),
     };
 
@@ -336,7 +385,15 @@ export const api = {
   },
 
   async updateOrderStatus(orderId: string, newStatus: OrderStatus): Promise<boolean> {
-    await delay();
+    const remote = await request<{ success: boolean; status: string }>(
+      `/orders/${encodeURIComponent(orderId)}/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status: newStatus }),
+      }
+    );
+    if (remote?.success) return true;
+
     const order = ordersState.find((o) => o.id === orderId);
     if (!order) return false;
     order.status = newStatus;
@@ -345,12 +402,21 @@ export const api = {
 
   // ADMIN PORTAL API
   async getAllSellers(): Promise<SellerProfile[]> {
-    await delay();
+    const remote = await request<SellerProfile[]>("/admin/sellers");
+    if (remote) return remote;
     return [...sellersState];
   },
 
   async verifySeller(sellerId: string, approve: boolean): Promise<boolean> {
-    await delay();
+    const remote = await request<{ success: boolean }>(
+      `/admin/sellers/${encodeURIComponent(sellerId)}/verify`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ approve }),
+      }
+    );
+    if (remote?.success) return true;
+
     const seller = sellersState.find((s) => s.id === sellerId);
     if (!seller) return false;
     seller.isVerified = approve;
@@ -359,12 +425,21 @@ export const api = {
   },
 
   async getAllProductsForAdmin(): Promise<Product[]> {
-    await delay();
+    const remote = await request<Product[]>("/admin/products");
+    if (remote) return remote;
     return [...productsState];
   },
 
   async approveProduct(productId: string, approve: boolean): Promise<boolean> {
-    await delay();
+    const remote = await request<{ success: boolean }>(
+      `/admin/products/${encodeURIComponent(productId)}/approve`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ approve }),
+      }
+    );
+    if (remote?.success) return true;
+
     const prod = productsState.find((p) => p.id === productId);
     if (!prod) return false;
     prod.isApproved = approve;
@@ -372,12 +447,21 @@ export const api = {
   },
 
   async getAllOrdersForAdmin(): Promise<Order[]> {
-    await delay();
+    const remote = await request<Order[]>("/admin/orders");
+    if (remote) return remote;
     return [...ordersState];
   },
 
   async updateSellerCommission(sellerId: string, rate: number): Promise<boolean> {
-    await delay();
+    const remote = await request<{ success: boolean }>(
+      `/admin/sellers/${encodeURIComponent(sellerId)}/commission`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ commissionRate: rate }),
+      }
+    );
+    if (remote?.success) return true;
+
     const seller = sellersState.find((s) => s.id === sellerId);
     if (!seller) return false;
     seller.commissionRate = rate;
