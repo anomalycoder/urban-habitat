@@ -8,6 +8,7 @@ from backend.app.api.v1.endpoints import (
     reviews,
     shipping,
     payments,
+    promotions,
 )
 
 api_router = APIRouter()
@@ -20,3 +21,4 @@ api_router.include_router(admin.router, prefix="/admin", tags=["Admin Operations
 api_router.include_router(reviews.router, prefix="/reviews", tags=["Reviews & Ratings"])
 api_router.include_router(shipping.router, prefix="/shipping", tags=["Shipping & Freight"])
 api_router.include_router(payments.router, prefix="/payments", tags=["Payments"])
+api_router.include_router(promotions.router, prefix="/promotions", tags=["Promotions & Coupons"])

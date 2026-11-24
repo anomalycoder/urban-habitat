@@ -46,3 +46,28 @@ def update_order_status(
 ) -> Any:
     success = OrderService.update_status(db, order_id, payload.status, payload.notes)
     return {"success": success, "status": payload.status}
+
+
+from pydantic import BaseModel
+
+
+class OrderCancelRequest(BaseModel):
+    reason: Optional[str] = None
+
+
+@router.post("/{order_id}/cancel")
+def cancel_order(
+    order_id: str,
+    payload: Optional[OrderCancelRequest] = None,
+    db: Session = Depends(get_db),
+) -> Any:
+    reason = payload.reason if payload else None
+    return OrderService.cancel_order(db, order_id, reason)
+
+
+@router.get("/{order_id}/tracking")
+def get_order_tracking(
+    order_id: str,
+    db: Session = Depends(get_db),
+) -> Any:
+    return OrderService.get_tracking_info(db, order_id)

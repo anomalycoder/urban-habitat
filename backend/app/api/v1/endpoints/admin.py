@@ -8,6 +8,7 @@ from backend.app.schemas.product import ProductFiltersSchema
 from backend.app.services.seller_service import SellerService
 from backend.app.services.product_service import ProductService
 from backend.app.services.order_service import OrderService
+from backend.app.models.user import User
 from backend.app.models.product import Product
 from backend.app.models.seller import SellerProfile
 from backend.app.models.order import Order
@@ -30,7 +31,10 @@ class ApproveProductRequest(BaseModel):
 
 
 @router.get("/sellers")
-def get_admin_sellers(db: Session = Depends(get_db)) -> Any:
+def get_admin_sellers(
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin),
+) -> Any:
     return SellerService.get_all_sellers(db)
 
 
@@ -39,6 +43,7 @@ def verify_seller(
     seller_id: str,
     payload: VerifySellerRequest,
     db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin),
 ) -> Any:
     success = SellerService.verify_seller(db, seller_id, payload.approve, payload.rejectionReason)
     return {"success": success, "isVerified": payload.approve}
@@ -49,13 +54,17 @@ def update_seller_commission(
     seller_id: str,
     payload: CommissionUpdateRequest,
     db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin),
 ) -> Any:
     success = SellerService.update_commission_rate(db, seller_id, payload.commissionRate)
     return {"success": success, "commissionRate": payload.commissionRate}
 
 
 @router.get("/products")
-def get_all_products_for_admin(db: Session = Depends(get_db)) -> Any:
+def get_all_products_for_admin(
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin),
+) -> Any:
     filters = ProductFiltersSchema(page=1, limit=100)
     items, total = ProductService.get_products(db, filters, include_unapproved=True)
     return items
@@ -66,6 +75,7 @@ def approve_product(
     product_id: str,
     payload: ApproveProductRequest,
     db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin),
 ) -> Any:
     product = db.get(Product, product_id)
     if not product:
@@ -81,12 +91,18 @@ def approve_product(
 
 
 @router.get("/orders")
-def get_all_orders_for_admin(db: Session = Depends(get_db)) -> Any:
+def get_all_orders_for_admin(
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin),
+) -> Any:
     return OrderService.get_all_orders(db)
 
 
 @router.get("/analytics")
-def get_platform_analytics(db: Session = Depends(get_db)) -> Any:
+def get_platform_analytics(
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin),
+) -> Any:
     orders = db.scalars(select(Order)).all()
     sellers = db.scalars(select(SellerProfile)).all()
     products = db.scalars(select(Product)).all()

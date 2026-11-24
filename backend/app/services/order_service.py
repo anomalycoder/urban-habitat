@@ -2,11 +2,12 @@ import random
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, update
 from backend.app.models.order import Order, OrderItem, OrderStatusHistory, Shipment
 from backend.app.models.product import ProductVariant
 from backend.app.models.seller import SellerProfile, SellerPayout
 from backend.app.models.payment import PlatformCommission
+from backend.app.models.promotion import Coupon, CouponUsage
 from backend.app.schemas.order import OrderCreateRequest
 from backend.app.core.exceptions import EntityNotFoundException, InsufficientInventoryException, BadRequestException
 
@@ -81,7 +82,7 @@ class OrderService:
 
     @classmethod
     def create_order(cls, db: Session, payload: OrderCreateRequest, user_id: Optional[str] = None) -> Dict[str, Any]:
-        # 1. Validate items and inventory
+        # 1. Validate items and inventory strictly using authoritative database prices and atomic conditional reserve
         computed_subtotal = 0.0
         validated_items = []
 
@@ -90,28 +91,72 @@ class OrderService:
             if not variant:
                 raise EntityNotFoundException("ProductVariant", req_item.variantId)
 
-            available = variant.stock_quantity - variant.reserved_quantity
-            if available < req_item.quantity:
+            # Atomic conditional decrement: prevents concurrent overselling race conditions
+            stmt = (
+                update(ProductVariant)
+                .where(
+                    ProductVariant.id == req_item.variantId,
+                    (ProductVariant.stock_quantity - ProductVariant.reserved_quantity) >= req_item.quantity,
+                )
+                .values(stock_quantity=ProductVariant.stock_quantity - req_item.quantity)
+            )
+            result = db.execute(stmt)
+            if result.rowcount == 0:
                 raise InsufficientInventoryException(
                     product_title=req_item.title,
                     requested=req_item.quantity,
-                    available=max(0, available),
+                    available=max(0, variant.stock_quantity - variant.reserved_quantity),
                 )
 
-            item_total = req_item.unitPrice * req_item.quantity
+            # Security: authoritatively compute unit price from database to prevent price tampering
+            authoritative_unit_price = (
+                variant.product.base_price + variant.price_adjustment
+                if variant.product
+                else req_item.unitPrice
+            )
+            item_total = authoritative_unit_price * req_item.quantity
             computed_subtotal += item_total
-            validated_items.append((req_item, variant, item_total))
+            validated_items.append((req_item, variant, authoritative_unit_price, item_total))
 
-        # 2. Server-side authoritative monetary calculation
+        # 2. Coupon Validation & Dynamic Discount
+        discount_amount = 0.0
+        applied_coupon = None
+        if payload.couponCode:
+            code_clean = payload.couponCode.strip().upper()
+            coupon = db.scalars(select(Coupon).where(Coupon.code == code_clean, Coupon.is_active == True)).first()
+            if not coupon:
+                raise BadRequestException(f"Coupon code '{payload.couponCode}' is invalid or expired.")
+
+            now = datetime.now(timezone.utc)
+            if coupon.valid_until and coupon.valid_until.replace(tzinfo=timezone.utc) < now:
+                raise BadRequestException(f"Coupon code '{payload.couponCode}' has expired.")
+
+            if computed_subtotal < coupon.min_spend:
+                raise BadRequestException(f"Coupon '{payload.couponCode}' requires a minimum spend of ${coupon.min_spend:.2f}.")
+
+            if coupon.max_uses and coupon.used_count >= coupon.max_uses:
+                raise BadRequestException(f"Coupon '{payload.couponCode}' usage limit has been reached.")
+
+            if coupon.discount_type == "percentage":
+                discount_amount = round(computed_subtotal * (coupon.discount_value / 100.0), 2)
+            else:
+                discount_amount = min(computed_subtotal, coupon.discount_value)
+
+            applied_coupon = coupon
+
+        # 3. Server-side authoritative monetary calculation
         shipping_fee = cls.calculate_shipping(payload.deliveryTier, computed_subtotal)
         tax_rate = 0.0825 # 8.25% sales tax
-        tax_amount = round(computed_subtotal * tax_rate, 2)
-        discount_amount = payload.discountAmount or 0.00
-        total_amount = round(computed_subtotal + shipping_fee + tax_amount - discount_amount, 2)
+        taxable_subtotal = max(0.0, computed_subtotal - discount_amount)
+        tax_amount = round(taxable_subtotal * tax_rate, 2)
+        total_amount = round(taxable_subtotal + shipping_fee + tax_amount, 2)
 
-        # 3. Create Order
-        random_num = random.randint(10000, 99999)
-        order_number = f"FV-2026-{random_num}"
+        # 4. Create Order with collision-resilient order number
+        while True:
+            random_num = random.randint(10000, 99999)
+            order_number = f"FV-2026-{random_num}"
+            if not db.scalars(select(Order).where(Order.order_number == order_number)).first():
+                break
         tracking_number = f"FRG-{random_num}-CEVA"
         tier_info = DELIVERY_TIER_CONFIG.get(payload.deliveryTier, DELIVERY_TIER_CONFIG["room_of_choice"])
 
@@ -135,11 +180,21 @@ class OrderService:
         db.add(order)
         db.flush()
 
-        # 4. Create OrderItems, decrement stock & compute multi-vendor commission splits
-        for req_item, variant, item_total in validated_items:
+        # Record coupon usage if applied
+        if applied_coupon:
+            usage = CouponUsage(
+                coupon_id=applied_coupon.id,
+                order_id=order.id,
+                user_id=order.user_id,
+                discount_applied=discount_amount,
+            )
+            db.add(usage)
+            applied_coupon.used_count += 1
+
+        # 5. Create OrderItems, decrement stock & compute multi-vendor commission splits
+        for req_item, variant, unit_price, item_total in validated_items:
             seller_id = req_item.sellerId or (variant.product.seller_id if variant.product else None)
             if not seller_id:
-                # Default seller if unassigned
                 first_seller = db.scalars(select(SellerProfile)).first()
                 seller_id = first_seller.id if first_seller else "sel-default"
 
@@ -151,14 +206,11 @@ class OrderService:
                 title=req_item.title,
                 color_name=req_item.colorName,
                 thumbnail_url=req_item.thumbnail,
-                unit_price=req_item.unitPrice,
+                unit_price=unit_price,
                 quantity=req_item.quantity,
                 total_price=item_total,
             )
             db.add(order_item)
-
-            # Decrement inventory stock
-            variant.stock_quantity = max(0, variant.stock_quantity - req_item.quantity)
 
             # Record commission and seller payout
             seller = db.get(SellerProfile, seller_id)
@@ -186,7 +238,7 @@ class OrderService:
                 )
                 db.add(seller_payout)
 
-        # 5. Order history
+        # 6. Order history
         history = OrderStatusHistory(
             order_id=order.id,
             from_status="pending_payment",
@@ -195,6 +247,36 @@ class OrderService:
         )
         db.add(history)
 
+        db.commit()
+        db.refresh(order)
+        return cls._format_order(order)
+
+    @classmethod
+    def cancel_order(cls, db: Session, order_id: str, reason: Optional[str] = None) -> Dict[str, Any]:
+        order = db.get(Order, order_id)
+        if not order:
+            raise EntityNotFoundException("Order", order_id)
+
+        cancellable_states = ["pending_payment", "paid", "processing"]
+        if order.status not in cancellable_states:
+            raise BadRequestException(f"Order cannot be cancelled in '{order.status}' state.")
+
+        # Replenish inventory stock
+        for it in order.items:
+            variant = db.get(ProductVariant, it.variant_id)
+            if variant:
+                variant.stock_quantity += it.quantity
+
+        old_status = order.status
+        order.status = "cancelled"
+
+        history = OrderStatusHistory(
+            order_id=order.id,
+            from_status=old_status,
+            to_status="cancelled",
+            notes=reason or "Order cancelled by customer. Stock replenished.",
+        )
+        db.add(history)
         db.commit()
         db.refresh(order)
         return cls._format_order(order)
@@ -239,3 +321,32 @@ class OrderService:
         db.add(history)
         db.commit()
         return True
+
+    @classmethod
+    def get_tracking_info(cls, db: Session, order_id: str) -> Dict[str, Any]:
+        order = db.scalars(
+            select(Order).where(
+                (Order.id == order_id) | (Order.order_number == order_id)
+            )
+        ).first()
+        if not order:
+            raise EntityNotFoundException("Order", order_id)
+
+        history_events = [
+            {
+                "status": h.to_status,
+                "timestamp": h.created_at.isoformat() if hasattr(h.created_at, "isoformat") else str(h.created_at),
+                "notes": h.notes,
+            }
+            for h in order.status_history
+        ]
+
+        return {
+            "orderNumber": order.order_number,
+            "status": order.status,
+            "carrier": order.freight_carrier,
+            "trackingNumber": order.tracking_number,
+            "deliveryAppointmentWindow": order.delivery_appointment_window,
+            "deliveryTier": order.delivery_tier,
+            "events": history_events,
+        }

@@ -12,6 +12,7 @@ from backend.app.models.seller import SellerProfile, SellerVerification, SellerP
 from backend.app.models.product import Category, Collection, Product, ProductVariant
 from backend.app.models.order import Order, OrderItem, OrderStatusHistory
 from backend.app.models.review import Review
+from backend.app.models.promotion import Coupon
 
 
 def seed_database():
@@ -22,6 +23,33 @@ def seed_database():
         # Check if already seeded
         existing_users = db.scalars(select(User)).first()
         if existing_users:
+            if db.query(Coupon).count() == 0:
+                from datetime import timedelta
+                c1 = Coupon(
+                    code="ARCHITECT10",
+                    discount_type="percentage",
+                    discount_value=10.0,
+                    min_spend=1000.0,
+                    max_uses=100,
+                    used_count=0,
+                    valid_from=datetime.now(timezone.utc) - timedelta(days=30),
+                    valid_until=datetime.now(timezone.utc) + timedelta(days=365),
+                    is_active=True,
+                )
+                c2 = Coupon(
+                    code="EXPIRED20",
+                    discount_type="percentage",
+                    discount_value=20.0,
+                    min_spend=500.0,
+                    max_uses=50,
+                    used_count=50,
+                    valid_from=datetime.now(timezone.utc) - timedelta(days=365),
+                    valid_until=datetime.now(timezone.utc) - timedelta(days=30),
+                    is_active=True,
+                )
+                db.add_all([c1, c2])
+                db.commit()
+                print("Coupons seeded successfully.")
             print("Database already contains data. Skipping duplicate seed.")
             return
 
@@ -691,6 +719,32 @@ def seed_database():
             notes="Loaded onto CEVA dedicated climate-controlled freight carrier. BOL #CEVA-89104 issued.",
         )
         db.add_all([history_1, history_2])
+
+        # 6. SEED SAMPLE COUPONS
+        from datetime import timedelta
+        coupon_active = Coupon(
+            code="ARCHITECT10",
+            discount_type="percentage",
+            discount_value=10.0,
+            min_spend=1000.0,
+            max_uses=100,
+            used_count=0,
+            valid_from=datetime.now(timezone.utc) - timedelta(days=30),
+            valid_until=datetime.now(timezone.utc) + timedelta(days=365),
+            is_active=True,
+        )
+        coupon_expired = Coupon(
+            code="EXPIRED20",
+            discount_type="percentage",
+            discount_value=20.0,
+            min_spend=500.0,
+            max_uses=50,
+            used_count=50,
+            valid_from=datetime.now(timezone.utc) - timedelta(days=365),
+            valid_until=datetime.now(timezone.utc) - timedelta(days=30),
+            is_active=True,
+        )
+        db.add_all([coupon_active, coupon_expired])
 
         db.commit()
         print("Database seeded successfully with luxury furniture catalog!")
