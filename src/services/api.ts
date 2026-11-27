@@ -10,11 +10,11 @@ import {
   DeliveryTier,
   ShippingAddress,
   OrderStatus,
+  AddressRecord,
 } from "@/types";
 import {
   INITIAL_PRODUCTS,
   INITIAL_ORDERS,
-  INITIAL_USERS,
   INITIAL_SELLERS,
   INITIAL_REVIEWS,
 } from "./mockData";
@@ -23,7 +23,6 @@ import {
 let productsState: Product[] = [...INITIAL_PRODUCTS];
 let ordersState: Order[] = [...INITIAL_ORDERS];
 let sellersState: SellerProfile[] = [...INITIAL_SELLERS];
-let usersState: User[] = [...INITIAL_USERS];
 let reviewsState: Review[] = [...INITIAL_REVIEWS];
 
 export const DELIVERY_OPTIONS: DeliveryOption[] = [
@@ -55,12 +54,32 @@ export const DELIVERY_OPTIONS: DeliveryOption[] = [
 
 const API_BASE = (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_API_BASE_URL) || "/api/v1";
 
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function getGuestSessionId(): string {
+  if (typeof window === "undefined") return "guest-test-session";
+  const key = "furniview_guest_session";
+  let existing = window.localStorage.getItem(key);
+  if (!existing) {
+    existing = `guest-${Math.random().toString(36).slice(2, 12)}`;
+    window.localStorage.setItem(key, existing);
+  }
+  return existing;
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T | null> {
   try {
     const res = await fetch(`${API_BASE}${endpoint}`, {
       ...options,
       headers: {
         "Content-Type": "application/json",
+        "X-Guest-Session": getGuestSessionId(),
         ...(options.headers || {}),
       },
       credentials: "include",
@@ -72,6 +91,33 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   } catch {
     return null;
   }
+}
+
+async function strictRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_BASE}${endpoint}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Guest-Session": getGuestSessionId(),
+      ...(options.headers || {}),
+    },
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const data = await res.json();
+      if (data?.detail) {
+        message = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+      }
+    } catch {
+      // keep default message
+    }
+    throw new ApiError(res.status, message);
+  }
+
+  return (await res.json()) as T;
 }
 
 export const api = {
@@ -92,6 +138,8 @@ export const api = {
     if (filters.inStockOnly) params.append("inStockOnly", "true");
     if (filters.readyToShipOnly) params.append("readyToShipOnly", "true");
     if (filters.sortBy) params.append("sortBy", filters.sortBy);
+    if (filters.page) params.append("page", String(filters.page));
+    if (filters.limit) params.append("limit", String(filters.limit));
 
     const remote = await request<{
       items: Product[];
@@ -107,14 +155,33 @@ export const api = {
     // Fallback in-memory
     let result = [...productsState].filter((p) => p.isActive && p.isApproved);
     if (filters.searchQuery) {
-      const q = filters.searchQuery.toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.title.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
-          p.materials.primaryMaterial.toLowerCase().includes(q) ||
-          p.roomCategory.toLowerCase().includes(q)
-      );
+      const keywords = filters.searchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+      result = result.filter((p) => {
+        const materialsText = Object.values(p.materials || {}).join(" ");
+        const collectionsText = (p.collections || []).join(" ");
+        const badgesText = (p.badges || []).join(" ");
+        const variantsText = (p.variants || [])
+          .map((v) => `${v.colorName} ${v.fabricName} ${v.sku}`)
+          .join(" ");
+        const sellerText = p.sellerName || "";
+
+        const searchableText = [
+          p.title,
+          p.tagline || "",
+          p.description || "",
+          p.category,
+          p.roomCategory,
+          collectionsText,
+          badgesText,
+          materialsText,
+          variantsText,
+          sellerText,
+        ]
+          .join(" ")
+          .toLowerCase();
+
+        return keywords.every((kw) => searchableText.includes(kw));
+      });
     }
     if (filters.roomCategory && filters.roomCategory !== "all") {
       result = result.filter((p) => p.roomCategory === filters.roomCategory);
@@ -157,11 +224,16 @@ export const api = {
         break;
     }
 
+    const page = filters.page && filters.page > 0 ? filters.page : 1;
+    const limit = filters.limit && filters.limit > 0 ? filters.limit : 20;
+    const total = result.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const start = (page - 1) * limit;
     return {
-      items: result,
-      total: result.length,
-      page: 1,
-      totalPages: 1,
+      items: result.slice(start, start + limit),
+      total,
+      page,
+      totalPages,
     };
   },
 
@@ -216,11 +288,255 @@ export const api = {
     return newReview;
   },
 
+  // AUTHENTICATION & ACCOUNT
+  async login(email: string, password: string): Promise<{ user: User; token: string }> {
+    return strictRequest<{ user: User; token: string }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: email.trim(), password }),
+    });
+  },
+
+  async register(payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    phone?: string;
+    role?: "customer" | "seller";
+  }): Promise<{ user: User; token: string }> {
+    return strictRequest<{ user: User; token: string }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        full_name: payload.fullName.trim(),
+        email: payload.email.trim(),
+        password: payload.password,
+        phone: payload.phone,
+        role: payload.role || "customer",
+      }),
+    });
+  },
+
+  async logout(): Promise<void> {
+    await request("/auth/logout", { method: "POST" });
+  },
+
+  async getMe(): Promise<User | null> {
+    return request<User>("/auth/me");
+  },
+
+  async updateMe(payload: { fullName?: string; phone?: string }): Promise<User> {
+    return strictRequest<User>("/auth/me", {
+      method: "PUT",
+      body: JSON.stringify({
+        full_name: payload.fullName,
+        phone: payload.phone,
+      }),
+    });
+  },
+
+  async verifyEmail(): Promise<{ verified: boolean; user: User }> {
+    return strictRequest<{ verified: boolean; user: User }>("/auth/verify-email", {
+      method: "POST",
+    });
+  },
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<{ message: string }> {
+    return strictRequest<{ message: string }>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+  },
+
+  async requestPasswordReset(email: string): Promise<{ message: string; resetToken?: string }> {
+    return strictRequest<{ message: string; resetToken?: string }>("/auth/password-reset-request", {
+      method: "POST",
+      body: JSON.stringify({ email: email.trim() }),
+    });
+  },
+
+  async confirmPasswordReset(token: string, newPassword: string): Promise<{ message: string }> {
+    return strictRequest<{ message: string }>("/auth/password-reset-confirm", {
+      method: "POST",
+      body: JSON.stringify({ token, newPassword }),
+    });
+  },
+
+  async getAddresses(): Promise<AddressRecord[]> {
+    const res = await request<AddressRecord[]>("/auth/addresses");
+    return res || [];
+  },
+
+  async createAddress(payload: Omit<AddressRecord, "id">): Promise<AddressRecord> {
+    return strictRequest<AddressRecord>("/auth/addresses", {
+      method: "POST",
+      body: JSON.stringify({
+        first_name: payload.firstName,
+        last_name: payload.lastName,
+        phone: payload.phone,
+        street_address: payload.streetAddress,
+        apartment_suite: payload.apartmentSuite,
+        city: payload.city,
+        state_province: payload.stateProvince,
+        postal_code: payload.postalCode,
+        country: payload.country,
+        is_default: !!payload.isDefault,
+        has_stairs: !!payload.hasStairs,
+        has_freight_elevator: !!payload.hasFreightElevator,
+        delivery_notes: payload.deliveryNotes,
+      }),
+    });
+  },
+
+  async deleteAddress(addressId: string): Promise<void> {
+    await strictRequest(`/auth/addresses/${encodeURIComponent(addressId)}`, {
+      method: "DELETE",
+    });
+  },
+
+  // CART (Authoritative Backend)
+  async getCart(deliveryTier: DeliveryTier = "room_of_choice", promoCode?: string) {
+    const params = new URLSearchParams({ deliveryTier });
+    if (promoCode) params.set("promoCode", promoCode);
+    return request<{
+      id: string;
+      items: CartItem[];
+      subtotal: number;
+      discountAmount: number;
+      appliedPromoCode: string | null;
+      shippingFee: number;
+      taxAmount: number;
+      totalAmount: number;
+      itemsCount: number;
+    }>(`/cart?${params.toString()}`);
+  },
+
+  async addCartItem(
+    productId: string,
+    variantId: string,
+    quantity: number,
+    deliveryTier: DeliveryTier = "room_of_choice",
+    promoCode?: string
+  ) {
+    const params = new URLSearchParams({ deliveryTier });
+    if (promoCode) params.set("promoCode", promoCode);
+    return strictRequest<any>(`/cart/items?${params.toString()}`, {
+      method: "POST",
+      body: JSON.stringify({ productId, variantId, quantity }),
+    });
+  },
+
+  async updateCartItem(
+    variantId: string,
+    quantity: number,
+    deliveryTier: DeliveryTier = "room_of_choice",
+    promoCode?: string
+  ) {
+    const params = new URLSearchParams({ deliveryTier });
+    if (promoCode) params.set("promoCode", promoCode);
+    return strictRequest<any>(`/cart/items/${encodeURIComponent(variantId)}?${params.toString()}`, {
+      method: "PATCH",
+      body: JSON.stringify({ quantity }),
+    });
+  },
+
+  async removeCartItem(
+    variantId: string,
+    deliveryTier: DeliveryTier = "room_of_choice",
+    promoCode?: string
+  ) {
+    const params = new URLSearchParams({ deliveryTier });
+    if (promoCode) params.set("promoCode", promoCode);
+    return request<any>(`/cart/items/${encodeURIComponent(variantId)}?${params.toString()}`, {
+      method: "DELETE",
+    });
+  },
+
+  async syncCart(
+    items: { productId: string; variantId: string; quantity: number }[],
+    deliveryTier: DeliveryTier = "room_of_choice",
+    promoCode?: string
+  ) {
+    const params = new URLSearchParams({ deliveryTier });
+    if (promoCode) params.set("promoCode", promoCode);
+    return request<any>(`/cart/sync?${params.toString()}`, {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    });
+  },
+
+  async clearCartRemote() {
+    return request("/cart", { method: "DELETE" });
+  },
+
+  // WISHLIST
+  async getWishlist(): Promise<{ id: string; items: Product[]; count: number } | null> {
+    return request<{ id: string; items: Product[]; count: number }>("/wishlist");
+  },
+
+  async addWishlistItem(productId: string): Promise<{ id: string; items: Product[]; count: number } | null> {
+    return request<{ id: string; items: Product[]; count: number }>(
+      `/wishlist/items/${encodeURIComponent(productId)}`,
+      { method: "POST" }
+    );
+  },
+
+  async removeWishlistItem(productId: string): Promise<{ id: string; items: Product[]; count: number } | null> {
+    return request<{ id: string; items: Product[]; count: number }>(
+      `/wishlist/items/${encodeURIComponent(productId)}`,
+      { method: "DELETE" }
+    );
+  },
+
+  async clearWishlistRemote(): Promise<void> {
+    await request("/wishlist", { method: "DELETE" });
+  },
+
+  async syncWishlist(productIds: string[]): Promise<{ id: string; items: Product[]; count: number } | null> {
+    return request<{ id: string; items: Product[]; count: number }>("/wishlist/sync", {
+      method: "POST",
+      body: JSON.stringify({ productIds }),
+    });
+  },
+
   // ORDERS & CHECKOUT
+  async getMyOrders(): Promise<Order[]> {
+    const remote = await request<Order[]>("/orders/me");
+    return remote || [];
+  },
+
   async getCustomerOrders(customerId: string): Promise<Order[]> {
     const remote = await request<Order[]>(`/orders?customerId=${encodeURIComponent(customerId)}`);
     if (remote) return remote;
     return ordersState.filter((o) => o.customerId === customerId);
+  },
+
+  async cancelOrder(orderId: string, reason?: string): Promise<Order> {
+    return strictRequest<Order>(`/orders/${encodeURIComponent(orderId)}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  async requestOrderReturn(orderId: string, reason?: string): Promise<Order> {
+    return strictRequest<Order>(`/orders/${encodeURIComponent(orderId)}/return`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  async getOrderInvoice(orderId: string): Promise<any> {
+    return strictRequest<any>(`/orders/${encodeURIComponent(orderId)}/invoice`);
+  },
+
+  async getOrderTracking(orderId: string): Promise<{
+    orderNumber: string;
+    status: OrderStatus;
+    carrier?: string;
+    trackingNumber?: string;
+    deliveryAppointmentWindow?: string;
+    deliveryTier: DeliveryTier;
+    events: { status: string; timestamp: string; notes?: string }[];
+  } | null> {
+    return request(`/orders/${encodeURIComponent(orderId)}/tracking`);
   },
 
   async getOrderById(orderId: string): Promise<Order | null> {

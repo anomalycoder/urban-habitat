@@ -86,20 +86,33 @@ class ProductService:
         elif filters.sortBy == "newest":
             stmt = stmt.order_by(desc(Product.created_at))
         else:
-            stmt = stmt.order_by(desc(Product.created_at))
+            stmt = stmt.order_by(asc(Product.id))
 
         products = list(db.scalars(stmt).all())
 
-        # In-memory post-filters for JSON fields and search
+        # In-memory post-filters for JSON fields and multi-keyword search
         if filters.searchQuery:
-            q = filters.searchQuery.lower()
-            products = [
-                p for p in products
-                if q in p.title.lower()
-                or q in p.description.lower()
-                or q in p.room_category.lower()
-                or q in str(p.materials_json.get("primaryMaterial", "")).lower()
-            ]
+            raw_query = filters.searchQuery.strip().lower()
+            keywords = [k for k in raw_query.split() if k]
+
+            def product_matches_query(p: Product) -> bool:
+                materials_vals = " ".join(str(v) for v in (p.materials_json or {}).values())
+                collections_vals = " ".join(p.collections_json or [])
+                badges_vals = " ".join(p.badges_json or [])
+                variants_vals = " ".join(
+                    f"{v.color_name} {v.fabric_name} {v.sku}" for v in p.variants
+                )
+                seller_val = p.seller.business_name if p.seller else ""
+
+                searchable_text = (
+                    f"{p.title} {p.tagline or ''} {p.description or ''} "
+                    f"{p.category} {p.room_category} {collections_vals} {badges_vals} "
+                    f"{materials_vals} {variants_vals} {seller_val}"
+                ).lower()
+
+                return all(kw in searchable_text for kw in keywords)
+
+            products = [p for p in products if product_matches_query(p)]
 
         if filters.collection and filters.collection != "all":
             products = [p for p in products if filters.collection in (p.collections_json or [])]

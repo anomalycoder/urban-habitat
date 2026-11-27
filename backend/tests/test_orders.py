@@ -280,7 +280,16 @@ def test_create_order_insufficient_stock(client):
 
 
 def test_get_customer_orders(client):
-    response = client.get("/api/v1/orders?customerId=usr-customer-1")
+    login_res = client.post(
+        "/api/v1/auth/login",
+        json={"email": "eleanor.vance@atelier-arch.com", "password": "LuxuryClient2026!"},
+    )
+    assert login_res.status_code == 200
+    token = login_res.json()["token"]
+    response = client.get(
+        "/api/v1/orders?customerId=usr-customer-1",
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert response.status_code == 200
     orders = response.json()
     assert isinstance(orders, list)

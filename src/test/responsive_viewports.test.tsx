@@ -10,7 +10,7 @@ const VIEWPORTS = [
   { name: "Mobile Compact", width: 375, height: 667 },
   { name: "Mobile Large (iPhone Pro Max)", width: 430, height: 932 },
   { name: "Tablet Portrait", width: 768, height: 1024 },
-  { name: "Laptop Standard", width: 1280, height: 800 },
+  { name: "Tablet Landscape / Small Laptop", width: 1024, height: 768 },
   { name: "Desktop Widescreen", width: 1440, height: 900 },
   { name: "Ultra-Wide Monitor", width: 1920, height: 1080 },
 ];
@@ -30,17 +30,16 @@ describe("Responsive Viewport Validation Suite", () => {
             onNavigateHome={() => {}}
             onNavigateCatalog={() => {}}
             onNavigateProduct={() => {}}
+            onNavigateWishlist={() => {}}
             onNavigateAccount={() => {}}
+            onNavigateAuth={() => {}}
             onNavigateSeller={() => {}}
             onNavigateAdmin={() => {}}
             onOpenMobileNav={() => {}}
           />
         );
 
-        // Logo brand mark must always be visible
-        expect(screen.getByText("FURNIVIEW")).toBeDefined();
-
-        // Check mobile hamburger button visibility vs desktop nav
+        expect(screen.getByText("URBAN HABITAT")).toBeDefined();
         const hamburgerBtn = container.querySelector('button[aria-label="Open mobile navigation"]');
         if (width < 1024) {
           expect(hamburgerBtn).toBeDefined();
@@ -67,11 +66,13 @@ describe("Responsive Viewport Validation Suite", () => {
         const { container } = render(
           <CartDrawer
             onProceedToCheckout={() => {}}
+            onViewBagPage={() => {}}
+            onExploreCatalog={() => {}}
+            onDiscoverNewArrivals={() => {}}
             onNavigateProductSlug={() => {}}
           />
         );
 
-        // Drawer element should be in document
         expect(container).toBeDefined();
       });
     });

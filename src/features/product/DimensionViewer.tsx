@@ -1,119 +1,161 @@
 import { SpatialDimensions } from "@/types";
-import { CheckCircle2, AlertTriangle } from "lucide-react";
+import { Info, AlertTriangle } from "lucide-react";
 
 interface DimensionViewerProps {
   dimensions: SpatialDimensions;
+  diagramUrl?: string;
+  productTitle?: string;
 }
 
-export function DimensionViewer({ dimensions }: DimensionViewerProps) {
-  // Standard residential entry door is 32 inches wide
+export function DimensionViewer({
+  dimensions,
+  diagramUrl,
+  productTitle,
+}: DimensionViewerProps) {
   const isDoorwayFeasible = dimensions.minDoorwayWidth <= 32;
+  const unitLabel = dimensions.unit === "cm" ? "cm" : '"';
 
   return (
-    <div className="bg-white border border-border p-6 rounded-sm space-y-6">
-      <div className="flex items-center justify-between border-b border-border pb-4">
+    <section
+      aria-labelledby="dimensions-heading"
+      className="bg-white border border-border p-6 sm:p-8 rounded-sm space-y-6"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-border pb-4">
         <div>
-          <h4 className="font-serif text-lg text-charcoal font-medium">
-            Spatial Dimensions & Clearances
-          </h4>
-          <p className="text-xs text-stone-muted">
-            Engineered spatial fit for residential and penthouse installations
-          </p>
+          <span className="text-[11px] font-semibold uppercase tracking-widest text-stone-muted block">
+            Specifications
+          </span>
+          <h2
+            id="dimensions-heading"
+            className="font-serif text-xl sm:text-2xl text-charcoal font-normal mt-0.5"
+          >
+            Dimensions &amp; Spatial Fit
+          </h2>
         </div>
-        <span className="text-xs uppercase tracking-wider font-semibold text-charcoal px-2.5 py-1 bg-light-grey rounded-sm">
-          Unit: Inches (US)
+        <span className="text-[11px] uppercase tracking-wider text-stone-muted font-medium">
+          Measured in {dimensions.unit === "cm" ? "Centimeters" : "Inches"}
         </span>
       </div>
 
-      {/* Grid of Measurements */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-        <div className="bg-parchment p-3 rounded-sm border border-border/60">
-          <span className="text-stone-muted uppercase tracking-wider text-[10px] block">
-            Overall Width
-          </span>
-          <span className="font-semibold text-base text-charcoal mt-0.5 block">
-            {dimensions.width}&quot;
-          </span>
-        </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className={diagramUrl ? "lg:col-span-8 space-y-5" : "lg:col-span-12 space-y-5"}>
+          {/* Primary 4-column (2-column on mobile) Measurements */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-xs">
+            <div className="bg-parchment p-3.5 rounded-sm border border-border/70">
+              <span className="text-stone-muted uppercase tracking-wider text-[10px] block">
+                Width
+              </span>
+              <span className="font-semibold text-base text-charcoal mt-0.5 block">
+                {dimensions.width}{unitLabel}
+              </span>
+            </div>
 
-        <div className="bg-parchment p-3 rounded-sm border border-border/60">
-          <span className="text-stone-muted uppercase tracking-wider text-[10px] block">
-            Overall Depth
-          </span>
-          <span className="font-semibold text-base text-charcoal mt-0.5 block">
-            {dimensions.depth}&quot;
-          </span>
-        </div>
+            <div className="bg-parchment p-3.5 rounded-sm border border-border/70">
+              <span className="text-stone-muted uppercase tracking-wider text-[10px] block">
+                Depth
+              </span>
+              <span className="font-semibold text-base text-charcoal mt-0.5 block">
+                {dimensions.depth}{unitLabel}
+              </span>
+            </div>
 
-        <div className="bg-parchment p-3 rounded-sm border border-border/60">
-          <span className="text-stone-muted uppercase tracking-wider text-[10px] block">
-            Overall Height
-          </span>
-          <span className="font-semibold text-base text-charcoal mt-0.5 block">
-            {dimensions.height}&quot;
-          </span>
-        </div>
+            <div className="bg-parchment p-3.5 rounded-sm border border-border/70">
+              <span className="text-stone-muted uppercase tracking-wider text-[10px] block">
+                Height
+              </span>
+              <span className="font-semibold text-base text-charcoal mt-0.5 block">
+                {dimensions.height}{unitLabel}
+              </span>
+            </div>
 
-        <div className="bg-parchment p-3 rounded-sm border border-border/60">
-          <span className="text-stone-muted uppercase tracking-wider text-[10px] block">
-            Total Weight
-          </span>
-          <span className="font-semibold text-base text-charcoal mt-0.5 block">
-            {dimensions.weightLbs} lbs
-          </span>
-        </div>
-      </div>
+            <div className="bg-parchment p-3.5 rounded-sm border border-border/70">
+              <span className="text-stone-muted uppercase tracking-wider text-[10px] block">
+                Weight
+              </span>
+              <span className="font-semibold text-base text-charcoal mt-0.5 block">
+                {dimensions.weightLbs} lbs
+              </span>
+            </div>
+          </div>
 
-      {/* Seating Specifics if present */}
-      {(dimensions.seatHeight || dimensions.seatDepth || dimensions.armHeight) && (
-        <div className="grid grid-cols-3 gap-4 text-xs border-t border-border pt-4">
-          {dimensions.seatHeight && (
-            <div>
-              <span className="text-stone-muted text-[10px] uppercase block">Seat Height</span>
-              <span className="font-medium text-charcoal">{dimensions.seatHeight}&quot;</span>
+          {/* Secondary Seating Measurements */}
+          {(dimensions.seatHeight || dimensions.seatDepth || dimensions.armHeight) && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs border-t border-border pt-4">
+              {dimensions.seatHeight && (
+                <div>
+                  <span className="text-stone-muted text-[10px] uppercase tracking-wider block">
+                    Seat Height
+                  </span>
+                  <span className="font-medium text-charcoal mt-0.5 block">
+                    {dimensions.seatHeight}{unitLabel}
+                  </span>
+                </div>
+              )}
+              {dimensions.seatDepth && (
+                <div>
+                  <span className="text-stone-muted text-[10px] uppercase tracking-wider block">
+                    Seat Depth
+                  </span>
+                  <span className="font-medium text-charcoal mt-0.5 block">
+                    {dimensions.seatDepth}{unitLabel}
+                  </span>
+                </div>
+              )}
+              {dimensions.armHeight && (
+                <div>
+                  <span className="text-stone-muted text-[10px] uppercase tracking-wider block">
+                    Arm Height
+                  </span>
+                  <span className="font-medium text-charcoal mt-0.5 block">
+                    {dimensions.armHeight}{unitLabel}
+                  </span>
+                </div>
+              )}
             </div>
           )}
-          {dimensions.seatDepth && (
-            <div>
-              <span className="text-stone-muted text-[10px] uppercase block">Seat Depth</span>
-              <span className="font-medium text-charcoal">{dimensions.seatDepth}&quot;</span>
-            </div>
-          )}
-          {dimensions.armHeight && (
-            <div>
-              <span className="text-stone-muted text-[10px] uppercase block">Arm Height</span>
-              <span className="font-medium text-charcoal">{dimensions.armHeight}&quot;</span>
+
+          {/* Restrained Doorway & Clearance Guidance */}
+          {dimensions.minDoorwayWidth > 0 && (
+            <div
+              className={`p-4 rounded-sm border flex items-start gap-3 text-xs ${
+                isDoorwayFeasible
+                  ? "bg-parchment border-border text-charcoal"
+                  : "bg-amber-50/70 border-amber-200 text-amber-950"
+              }`}
+            >
+              {isDoorwayFeasible ? (
+                <Info className="h-4 w-4 text-charcoal shrink-0 mt-0.5 stroke-[1.5]" />
+              ) : (
+                <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5 stroke-[1.5]" />
+              )}
+              <div className="space-y-1">
+                <strong className="font-semibold uppercase tracking-wider block text-[11px]">
+                  Minimum Doorway Clearance: {dimensions.minDoorwayWidth}{unitLabel}
+                </strong>
+                <p className="text-xs font-body text-stone-muted leading-relaxed">
+                  {isDoorwayFeasible
+                    ? "Comfortably clears standard residential doorway widths (32\"). Verify elevator and stairwell turns prior to scheduled delivery."
+                    : `Warning: Requires at least ${dimensions.minDoorwayWidth}" door clearance. Please verify hallways, stair landings, and elevator dimensions before delivery.`}
+                </p>
+              </div>
             </div>
           )}
         </div>
-      )}
 
-      {/* Doorway Clearance Verification */}
-      <div
-        className={`p-4 rounded-sm border flex items-start gap-3 text-xs ${
-          isDoorwayFeasible
-            ? "bg-emerald-50/50 border-emerald-200 text-emerald-900"
-            : "bg-amber-50/50 border-amber-200 text-amber-900"
-        }`}
-      >
-        {isDoorwayFeasible ? (
-          <CheckCircle2 className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" />
-        ) : (
-          <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+        {/* Optional Distinct Product Diagram */}
+        {diagramUrl && (
+          <div className="lg:col-span-4">
+            <div className="aspect-[4/3] rounded-sm overflow-hidden border border-border bg-parchment">
+              <img
+                src={diagramUrl}
+                alt={`${productTitle || "Product"} dimension reference`}
+                loading="lazy"
+                className="w-full h-full object-cover object-center"
+              />
+            </div>
+          </div>
         )}
-        <div className="space-y-1">
-          <strong className="font-semibold uppercase tracking-wider block">
-            Minimum Doorway Clearance: {dimensions.minDoorwayWidth}&quot;
-          </strong>
-          <p className="text-[11px] leading-relaxed">
-            {isDoorwayFeasible
-              ? "This piece comfortably clears standard residential doorway widths (32\"). Liftgate freight delivery includes pre-transit measurement verification."
-              : "Warning: Requires at least " +
-                dimensions.minDoorwayWidth +
-                "\" door clearance. Please ensure hallways, stair landings, and elevators can accommodate crated packaging."}
-          </p>
-        </div>
       </div>
-    </div>
+    </section>
   );
 }

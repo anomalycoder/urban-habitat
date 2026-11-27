@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select, desc
 from backend.app.models.review import Review
 from backend.app.models.product import Product
+from backend.app.models.order import Order, OrderItem
 from backend.app.schemas.review import ReviewCreate
 from backend.app.core.exceptions import EntityNotFoundException
 
@@ -37,6 +38,20 @@ class ReviewService:
         if not product:
             raise EntityNotFoundException("Product", review_in.productId)
 
+        # Only genuine purchasers receive verified_purchase=True
+        is_verified_buyer = False
+        if user_id:
+            purchased_order = db.scalars(
+                select(Order)
+                .join(OrderItem, OrderItem.order_id == Order.id)
+                .where(
+                    Order.user_id == user_id,
+                    OrderItem.product_id == review_in.productId,
+                    Order.status.notin_(["cancelled", "refunded", "pending_payment"]),
+                )
+            ).first()
+            is_verified_buyer = purchased_order is not None
+
         review = Review(
             product_id=review_in.productId,
             user_id=user_id,
@@ -45,7 +60,7 @@ class ReviewService:
             title=review_in.title,
             content=review_in.content,
             room_photo_url=review_in.roomPhotoUrl,
-            verified_purchase=True,
+            verified_purchase=is_verified_buyer,
             is_approved=True,
         )
         db.add(review)

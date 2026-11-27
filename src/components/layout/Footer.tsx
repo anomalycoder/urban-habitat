@@ -1,6 +1,9 @@
-import React, { useState } from "react";
-import { ArrowRight, Check } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Phone, Clock, MapPin, Store, Lock } from "lucide-react";
 import { RoomCategory, FurnitureCategory } from "@/types";
+import { Modal } from "@/components/ui/Modal";
+import { PaymentMethodLogos } from "@/components/ui/PaymentMethodLogos";
+import { BrandLogo } from "./BrandLogo";
 
 interface FooterProps {
   onNavigateCatalog: (params?: {
@@ -9,174 +12,267 @@ interface FooterProps {
     collection?: string;
   }) => void;
   onNavigateSeller: () => void;
-  onNavigateAdmin: () => void;
+  onNavigateAdmin?: () => void;
 }
+
+type InfoTopic = "privacy" | "terms" | "freight" | "accessibility" | null;
+
+const INFO_CONTENT: Record<
+  Exclude<InfoTopic, null>,
+  { title: string; body: string }
+> = {
+  privacy: {
+    title: "Privacy Notice",
+    body: "FurniView collects only essential session and shipping details required to coordinate studio commissions and freight scheduling.",
+  },
+  terms: {
+    title: "Terms of Service",
+    body: "All pieces are crafted by independent studios. Lead times and doorway clearance measurements are provided on each product specification sheet prior to checkout.",
+  },
+  freight: {
+    title: "Freight & Delivery Guide",
+    body: "Three logistics tiers are available at checkout: Standard Curbside ($99), Room of Choice ($179, complimentary over $2,500), and White-Glove Placement & Assembly ($249).",
+  },
+  accessibility: {
+    title: "Accessibility Statement",
+    body: "FurniView is committed to keyboard accessibility, readable contrast, clear focus indicators, and reduced-motion support across storefront workflows.",
+  },
+};
 
 export function Footer({
   onNavigateCatalog,
   onNavigateSeller,
-  onNavigateAdmin,
 }: FooterProps) {
-  const [email, setEmail] = useState("");
-  const [subscribed, setSubscribed] = useState(false);
-
-  const handleSubscribe = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (email.trim()) {
-      setSubscribed(true);
-      setEmail("");
-    }
-  };
+  const [activeInfoModal, setActiveInfoModal] = useState<InfoTopic>(null);
 
   return (
-    <footer className="bg-charcoal text-parchment pt-20 pb-12 border-t border-charcoal/80">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-12 pb-16 border-b border-stone-800">
-          {/* Brand Manifesto */}
-          <div className="lg:col-span-4 space-y-4">
-            <h3 className="font-serif text-3xl tracking-tight text-white">
-              FURNIVIEW
-            </h3>
-            <p className="text-xs tracking-widest text-stone-400 uppercase">
-              Architectural Living & Curated Craft
-            </p>
-            <p className="text-xs text-stone-400 leading-relaxed max-w-sm">
-              Connecting discerning homeowners and interior architects with independent master workshops. Every timber grain is honored; every piece built to outlast generations.
-            </p>
-            <div className="pt-2 text-xs text-stone-400">
-              <span>Showrooms: Oslo • Kyoto • Milan • San Francisco</span>
+    <>
+      <footer className="bg-charcoal text-parchment border-t border-stone-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-10">
+          {/* Main Editorial Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 pb-12 border-b border-stone-800">
+            {/* Brand Summary */}
+            <div className="sm:col-span-2 lg:col-span-4 space-y-4">
+              <div>
+                <BrandLogo isDark={true} />
+              </div>
+              <p className="text-xs font-body text-stone-400 leading-relaxed max-w-sm">
+                Connecting discerning homeowners and interior architects with independent furniture makers. Every timber grain is honored; every silhouette proportioned for enduring spaces.
+              </p>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigateCatalog()}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-parchment hover:text-terracotta-light transition-colors"
+                >
+                  <span>Browse Full Archive</span>
+                  <ArrowRight className="h-3.5 w-3.5 stroke-[1.5]" />
+                </button>
+              </div>
+            </div>
+
+            {/* Explore Rooms */}
+            <div className="lg:col-span-2 space-y-3.5">
+              <h4 className="text-[11px] font-semibold tracking-widest uppercase text-white font-sans">
+                Explore Rooms
+              </h4>
+              <ul className="space-y-2.5 text-xs text-stone-400 font-body">
+                {[
+                  { id: "living" as RoomCategory, label: "Living Room" },
+                  { id: "dining" as RoomCategory, label: "Dining Room" },
+                  { id: "bedroom" as RoomCategory, label: "Master Bedroom" },
+                  { id: "office" as RoomCategory, label: "Study & Office" },
+                  { id: "outdoor" as RoomCategory, label: "Outdoor Terrace" },
+                ].map((room) => (
+                  <li key={room.id}>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateCatalog({ room: room.id })}
+                      className="hover:text-terracotta-light transition-colors text-left"
+                    >
+                      {room.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Furniture Categories */}
+            <div className="lg:col-span-2 space-y-3.5">
+              <h4 className="text-[11px] font-semibold tracking-widest uppercase text-white font-sans">
+                Furniture
+              </h4>
+              <ul className="space-y-2.5 text-xs text-stone-400 font-body">
+                {[
+                  { id: "sofas" as FurnitureCategory, label: "Sofas & Sectionals" },
+                  { id: "chairs" as FurnitureCategory, label: "Lounge Chairs" },
+                  { id: "tables" as FurnitureCategory, label: "Dining Tables" },
+                  { id: "storage" as FurnitureCategory, label: "Credenzas & Storage" },
+                  { id: "beds" as FurnitureCategory, label: "Platform Beds" },
+                  { id: "lighting" as FurnitureCategory, label: "Lighting" },
+                ].map((piece) => (
+                  <li key={piece.id}>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateCatalog({ category: piece.id })}
+                      className="hover:text-terracotta-light transition-colors text-left"
+                    >
+                      {piece.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Collections */}
+            <div className="lg:col-span-2 space-y-3.5">
+              <h4 className="text-[11px] font-semibold tracking-widest uppercase text-white font-sans">
+                Collections
+              </h4>
+              <ul className="space-y-2.5 text-xs text-stone-400 font-body">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateCatalog({ collection: "The Nordic Edit" })}
+                    className="hover:text-terracotta-light transition-colors text-left"
+                  >
+                    The Nordic Edit
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateCatalog({ collection: "Kyoto Minimalist" })}
+                    className="hover:text-terracotta-light transition-colors text-left"
+                  >
+                    Kyoto Minimalist
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateCatalog({ collection: "Monolith Stone" })}
+                    className="hover:text-terracotta-light transition-colors text-left"
+                  >
+                    Monolith Stone
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setActiveInfoModal("freight")}
+                    className="hover:text-terracotta-light transition-colors text-left"
+                  >
+                    Freight Logistics
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* Contact Details (No Email Newsletter Input) */}
+            <div className="sm:col-span-2 lg:col-span-2 space-y-3.5">
+              <h4 className="text-[11px] font-semibold tracking-widest uppercase text-white font-sans">
+                Contact Us
+              </h4>
+              <ul className="space-y-2.5 text-xs text-stone-400 font-body">
+                <li className="flex items-start gap-2">
+                  <Phone className="h-3.5 w-3.5 text-terracotta-light stroke-[1.5] shrink-0 mt-0.5" />
+                  <span>+1 (415) 890-4200</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Clock className="h-3.5 w-3.5 text-terracotta-light stroke-[1.5] shrink-0 mt-0.5" />
+                  <span>Mon – Sat · 9:00 AM – 6:00 PM PST</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <MapPin className="h-3.5 w-3.5 text-terracotta-light stroke-[1.5] shrink-0 mt-0.5" />
+                  <span>450 Sutter Street, San Francisco, CA</span>
+                </li>
+              </ul>
             </div>
           </div>
 
-          {/* Catalog Columns */}
-          <div className="lg:col-span-2 space-y-3">
-            <h4 className="text-[11px] font-semibold tracking-widest uppercase text-white">
-              Explore Rooms
-            </h4>
-            <ul className="space-y-2 text-xs text-stone-400">
-              {["Living Room", "Dining Sanctuary", "Master Bedroom", "Study & Office", "Outdoor Terrace"].map((room, idx) => {
-                const ids: RoomCategory[] = ["living", "dining", "bedroom", "office", "outdoor"];
-                return (
-                  <li key={room}>
-                    <button
-                      onClick={() => onNavigateCatalog({ room: ids[idx] })}
-                      className="hover:text-terracotta transition-colors text-left"
-                    >
-                      {room}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+          {/* Dedicated Seller Link Row (Clearly Separated) */}
+          <div className="py-5 border-b border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 text-xs text-stone-300 font-body">
+              <Store className="h-4 w-4 text-terracotta-light stroke-[1.5] shrink-0" />
+              <span>
+                Independent craft workshop or furniture studio?
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onNavigateSeller}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-sm border border-stone-700 hover:border-terracotta-light text-xs font-medium text-white hover:text-terracotta-light transition-colors self-start sm:self-auto"
+            >
+              <span>Partner Seller Portal</span>
+              <ArrowRight className="h-3.5 w-3.5 stroke-[1.5]" />
+            </button>
           </div>
 
-          {/* Furniture Categories */}
-          <div className="lg:col-span-2 space-y-3">
-            <h4 className="text-[11px] font-semibold tracking-widest uppercase text-white">
-              Pieces
-            </h4>
-            <ul className="space-y-2 text-xs text-stone-400">
-              {["Sofas & Sectionals", "Lounge Chairs", "Dining Tables", "Credenzas", "Platform Beds", "Paper Lighting"].map((piece, idx) => {
-                const cats: FurnitureCategory[] = ["sofas", "chairs", "tables", "storage", "beds", "lighting"];
-                return (
-                  <li key={piece}>
-                    <button
-                      onClick={() => onNavigateCatalog({ category: cats[idx] })}
-                      className="hover:text-terracotta transition-colors text-left"
-                    >
-                      {piece}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+          {/* Safe Checkout SVG Logos Row */}
+          <div className="py-6 border-b border-stone-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <span className="text-[11px] uppercase tracking-wider text-stone-400 font-medium font-sans shrink-0">
+                Guaranteed Safe Checkout
+              </span>
+              <PaymentMethodLogos theme="dark" />
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px] text-stone-400 font-body">
+              <Lock className="h-3.5 w-3.5 text-stone-400 stroke-[1.5]" />
+              <span>Protected Checkout via Stripe</span>
+            </div>
           </div>
 
-          {/* Trade & Portals */}
-          <div className="lg:col-span-2 space-y-3">
-            <h4 className="text-[11px] font-semibold tracking-widest uppercase text-white">
-              Work with Us
-            </h4>
-            <ul className="space-y-2 text-xs text-stone-400">
-              <li>
-                <button
-                  onClick={onNavigateSeller}
-                  className="hover:text-terracotta transition-colors text-left font-medium text-stone-300"
-                >
-                  Artisan Seller Portal
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={onNavigateAdmin}
-                  className="hover:text-terracotta transition-colors text-left font-medium text-stone-300"
-                >
-                  Marketplace Admin
-                </button>
-              </li>
-              <li>
-                <span className="text-stone-500">Architect & Trade Program</span>
-              </li>
-              <li>
-                <span className="text-stone-500">Fabric Swatch Service</span>
-              </li>
-              <li>
-                <span className="text-stone-500">White-Glove Freight Care</span>
-              </li>
-            </ul>
-          </div>
-
-          {/* Newsletter (Journal) */}
-          <div className="lg:col-span-2 space-y-4">
-            <h4 className="text-[11px] font-semibold tracking-widest uppercase text-white">
-              The FurniView Journal
-            </h4>
-            <p className="text-xs text-stone-400 leading-relaxed">
-              Curated monographs on Scandinavian joinery, Japanese paper craft, and architectural interiors.
+          {/* Bottom Legal & Storefront Links */}
+          <div className="pt-7 flex flex-col sm:flex-row items-start sm:items-center justify-between text-xs text-stone-400 gap-4 font-body">
+            <p className="text-stone-400">
+              &copy; {new Date().getFullYear()} FurniView Marketplace. All rights reserved.
             </p>
-            {subscribed ? (
-              <div className="flex items-center gap-2 text-xs text-emerald-400 bg-stone-900 p-2.5 rounded-sm border border-emerald-900/50">
-                <Check className="h-4 w-4" />
-                <span>You are subscribed to the journal.</span>
-              </div>
-            ) : (
-              <form onSubmit={handleSubscribe} className="space-y-2">
-                <div className="relative">
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Enter your email address"
-                    className="w-full bg-stone-900 border border-stone-700 px-3 py-2 text-xs text-white placeholder:text-stone-500 rounded-sm focus:outline-none focus:border-terracotta"
-                  />
-                  <button
-                    type="submit"
-                    aria-label="Subscribe"
-                    className="absolute right-1.5 top-1.5 p-1 text-stone-400 hover:text-white"
-                  >
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-                <p className="text-[10px] text-stone-500">
-                  Strictly non-commercial editorial dispatches. Unsubscribe anytime.
-                </p>
-              </form>
-            )}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setActiveInfoModal("privacy")}
+                className="hover:text-white transition-colors"
+              >
+                Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveInfoModal("terms")}
+                className="hover:text-white transition-colors"
+              >
+                Terms of Service
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveInfoModal("freight")}
+                className="hover:text-white transition-colors"
+              >
+                Freight Guide
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveInfoModal("accessibility")}
+                className="hover:text-white transition-colors"
+              >
+                Accessibility
+              </button>
+            </div>
           </div>
         </div>
+      </footer>
 
-        {/* Bottom Legal / Logistics Note */}
-        <div className="pt-8 flex flex-col md:flex-row items-center justify-between text-xs text-stone-500 gap-4">
-          <p>© {new Date().getFullYear()} FurniView International Inc. All rights reserved.</p>
-          <div className="flex items-center space-x-6 text-[11px]">
-            <span>Privacy Policy</span>
-            <span>Terms of Service</span>
-            <span>Freight Guarantee</span>
-            <span>Accessibility (WCAG 2.1 AA)</span>
-          </div>
-        </div>
-      </div>
-    </footer>
+      <Modal
+        isOpen={!!activeInfoModal}
+        onClose={() => setActiveInfoModal(null)}
+        title={activeInfoModal ? INFO_CONTENT[activeInfoModal].title : ""}
+        maxWidth="md"
+      >
+        <p className="text-sm font-body text-stone-muted leading-relaxed">
+          {activeInfoModal ? INFO_CONTENT[activeInfoModal].body : ""}
+        </p>
+      </Modal>
+    </>
   );
 }

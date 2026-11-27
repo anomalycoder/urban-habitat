@@ -1,3 +1,5 @@
+import time
+from collections import defaultdict
 from typing import Any, List, Optional
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Response, Request, HTTPException, status
@@ -9,10 +11,34 @@ from backend.app.schemas.user import UserCreate, UserLogin, UserUpdate, AddressC
 from backend.app.services.auth_service import AuthService
 from backend.app.models.user import User, Address
 from backend.app.core.config import settings
-from backend.app.core.security import decode_token, create_access_token, create_refresh_token, get_password_hash
-from backend.app.core.exceptions import AuthenticationFailedException, EntityNotFoundException
+from backend.app.core.security import (
+    decode_token,
+    create_access_token,
+    create_refresh_token,
+    get_password_hash,
+    verify_password,
+)
+from backend.app.core.exceptions import AuthenticationFailedException, EntityNotFoundException, BadRequestException
 
 router = APIRouter()
+
+_LOGIN_ATTEMPTS: dict[str, list[float]] = defaultdict(list)
+
+
+def _enforce_login_rate_limit(request: Request, email: str) -> None:
+    ip = request.client.host if request.client else "unknown"
+    key = f"{ip}:{email.strip().lower()}"
+    now = time.monotonic()
+    window = 60.0
+    limit = 15 if settings.ENVIRONMENT in ("development", "test") else 8
+    recent = [t for t in _LOGIN_ATTEMPTS[key] if now - t < window]
+    if len(recent) >= limit:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Please wait a minute before trying again.",
+        )
+    recent.append(now)
+    _LOGIN_ATTEMPTS[key] = recent
 
 
 class PasswordResetRequest(BaseModel):
@@ -24,8 +50,27 @@ class PasswordResetConfirm(BaseModel):
     newPassword: str
 
 
+class ChangePasswordRequest(BaseModel):
+    currentPassword: str
+    newPassword: str
+
+
 class RefreshTokenRequest(BaseModel):
     refreshToken: Optional[str] = None
+
+
+def _serialize_user(user: User) -> dict:
+    return {
+        "id": user.id,
+        "email": user.email,
+        "fullName": user.full_name,
+        "role": user.role,
+        "phone": user.phone,
+        "avatarUrl": user.avatar_url,
+        "isVerified": user.is_verified,
+        "sellerId": user.seller_profile.id if user.seller_profile else None,
+        "createdAt": user.created_at.isoformat() if hasattr(user.created_at, "isoformat") else str(user.created_at),
+    }
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
@@ -46,16 +91,7 @@ def register(
     )
     
     return {
-        "user": {
-            "id": user.id,
-            "email": user.email,
-            "fullName": user.full_name,
-            "role": user.role,
-            "phone": user.phone,
-            "avatarUrl": user.avatar_url,
-            "sellerId": user.seller_profile.id if user.seller_profile else None,
-            "createdAt": user.created_at.isoformat() if hasattr(user.created_at, "isoformat") else str(user.created_at),
-        },
+        "user": _serialize_user(user),
         "token": access_token,
         "refreshToken": refresh_token,
     }
@@ -64,9 +100,11 @@ def register(
 @router.post("/login")
 def login(
     login_in: UserLogin,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ) -> Any:
+    _enforce_login_rate_limit(request, login_in.email)
     user, access_token, refresh_token = AuthService.authenticate(
         db, login_in.email, login_in.password
     )
@@ -81,16 +119,7 @@ def login(
     )
 
     return {
-        "user": {
-            "id": user.id,
-            "email": user.email,
-            "fullName": user.full_name,
-            "role": user.role,
-            "phone": user.phone,
-            "avatarUrl": user.avatar_url,
-            "sellerId": user.seller_profile.id if user.seller_profile else None,
-            "createdAt": user.created_at.isoformat() if hasattr(user.created_at, "isoformat") else str(user.created_at),
-        },
+        "user": _serialize_user(user),
         "token": access_token,
         "refreshToken": refresh_token,
     }
@@ -143,16 +172,7 @@ def refresh_token(
 def get_current_user_profile(
     current_user: User = Depends(get_current_user),
 ) -> Any:
-    return {
-        "id": current_user.id,
-        "email": current_user.email,
-        "fullName": current_user.full_name,
-        "role": current_user.role,
-        "phone": current_user.phone,
-        "avatarUrl": current_user.avatar_url,
-        "sellerId": current_user.seller_profile.id if current_user.seller_profile else None,
-        "createdAt": current_user.created_at.isoformat() if hasattr(current_user.created_at, "isoformat") else str(current_user.created_at),
-    }
+    return _serialize_user(current_user)
 
 
 @router.put("/me")
@@ -168,14 +188,34 @@ def update_profile(
     if payload.avatar_url is not None:
         current_user.avatar_url = payload.avatar_url
     db.commit()
-    return {
-        "id": current_user.id,
-        "email": current_user.email,
-        "fullName": current_user.full_name,
-        "role": current_user.role,
-        "phone": current_user.phone,
-        "avatarUrl": current_user.avatar_url,
-    }
+    db.refresh(current_user)
+    return _serialize_user(current_user)
+
+
+@router.post("/verify-email")
+def verify_current_email(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    current_user.is_verified = True
+    db.commit()
+    db.refresh(current_user)
+    return {"verified": True, "user": _serialize_user(current_user)}
+
+
+@router.post("/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    if not verify_password(payload.currentPassword, current_user.hashed_password):
+        raise AuthenticationFailedException("Current password is incorrect.")
+    if len(payload.newPassword) < 8:
+        raise BadRequestException("New password must be at least 8 characters.")
+    current_user.hashed_password = get_password_hash(payload.newPassword)
+    db.commit()
+    return {"message": "Password updated successfully."}
 
 
 @router.post("/password-reset-request")
@@ -183,18 +223,20 @@ def request_password_reset(
     payload: PasswordResetRequest,
     db: Session = Depends(get_db),
 ) -> Any:
-    user = db.scalars(select(User).where(User.email == payload.email)).first()
-    # Always return 200 to prevent email enumeration attacks
+    user = db.scalars(select(User).where(User.email == payload.email.strip().lower())).first()
+    # Always return generic message to prevent email enumeration attacks
     if not user:
         return {"message": "If this email is registered, a password reset link has been dispatched."}
 
-    # Generate a temporary reset token (30-minute expiration)
     from datetime import timedelta
     reset_token = create_access_token(user.id, user.role, user.email, expires_delta=timedelta(minutes=30))
-    return {
-        "message": "If this email is registered, a password reset link has been dispatched.",
-        "resetToken": reset_token, # Surface in dev/test sandbox
+    resp: dict[str, Any] = {
+        "message": "If this email is registered, a password reset link has been dispatched."
     }
+    # Expose reset token only in explicit dev/test environments
+    if settings.ENVIRONMENT in ("development", "test"):
+        resp["resetToken"] = reset_token
+    return resp
 
 
 @router.post("/password-reset-confirm")

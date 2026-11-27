@@ -1,4 +1,5 @@
-import { RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, RotateCcw, Check } from "lucide-react";
 import { FurnitureCategory, ProductFilters, RoomCategory } from "@/types";
 
 interface FilterSidebarProps {
@@ -6,6 +7,37 @@ interface FilterSidebarProps {
   onChange: (newFilters: ProductFilters) => void;
   onReset: () => void;
   totalResults: number;
+}
+
+interface FilterSectionProps {
+  title: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}
+
+function FilterSection({ title, defaultOpen = true, children }: FilterSectionProps) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+
+  return (
+    <div className="border-t border-border/80 pt-3.5 pb-1">
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-expanded={isOpen}
+        className="w-full flex items-center justify-between py-1 text-left group focus:outline-none focus-visible:ring-1 focus-visible:ring-charcoal rounded-sm"
+      >
+        <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-charcoal group-hover:text-terracotta transition-colors">
+          {title}
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 text-stone-muted transition-transform duration-200 ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+      {isOpen && <div className="pt-2 space-y-0.5">{children}</div>}
+    </div>
+  );
 }
 
 export function FilterSidebar({
@@ -18,7 +50,7 @@ export function FilterSidebar({
     { id: "all", label: "All Rooms" },
     { id: "living", label: "Living Room" },
     { id: "dining", label: "Dining Room" },
-    { id: "bedroom", label: "Master Bedroom" },
+    { id: "bedroom", label: "Bedroom" },
     { id: "office", label: "Home Office" },
     { id: "outdoor", label: "Outdoor" },
   ];
@@ -29,194 +61,279 @@ export function FilterSidebar({
     { id: "chairs", label: "Chairs & Seating" },
     { id: "tables", label: "Tables" },
     { id: "storage", label: "Storage & Credenzas" },
-    { id: "beds", label: "Platform Beds" },
+    { id: "beds", label: "Beds" },
     { id: "lighting", label: "Lighting" },
-    { id: "decor", label: "Decor & Objects" },
+    { id: "decor", label: "Decor" },
   ];
 
   const collections = [
     { id: "all", label: "All Collections" },
     { id: "The Nordic Edit", label: "The Nordic Edit" },
-    { id: "Kyoto Minimalist", label: "Kyoto Woodcraft" },
+    { id: "Kyoto Minimalist", label: "Kyoto Minimalist" },
     { id: "Monolith Stone", label: "Monolith Stone" },
   ];
 
-  const hasActiveFilters =
+  const hasActiveFilters = Boolean(
     (filters.roomCategory && filters.roomCategory !== "all") ||
-    (filters.category && filters.category !== "all") ||
-    (filters.collection && filters.collection !== "all") ||
-    filters.inStockOnly ||
-    filters.readyToShipOnly ||
-    filters.minPrice ||
-    filters.maxPrice;
+      (filters.category && filters.category !== "all") ||
+      (filters.collection && filters.collection !== "all") ||
+      filters.inStockOnly ||
+      filters.readyToShipOnly ||
+      filters.minPrice !== undefined ||
+      filters.maxPrice !== undefined ||
+      filters.searchQuery
+  );
 
   return (
-    <aside className="w-full space-y-8 select-none">
-      {/* Header and Reset */}
-      <div className="flex items-center justify-between pb-4 border-b border-border">
-        <div>
-          <h3 className="font-serif text-lg text-charcoal font-medium">Refine Selection</h3>
-          <p className="text-xs text-stone-muted">{totalResults} architectural pieces</p>
+    <aside aria-label="Catalogue filters" className="w-full space-y-3 select-none">
+      {/* Compact Header & Reset */}
+      <div className="flex items-center justify-between pb-1">
+        <div className="flex items-baseline gap-2">
+          <h2 className="font-serif text-base text-charcoal font-medium">Refine</h2>
+          <span className="text-[11px] text-stone-muted">
+            {totalResults} {totalResults === 1 ? "piece" : "pieces"}
+          </span>
         </div>
         {hasActiveFilters && (
           <button
+            type="button"
             onClick={onReset}
-            className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-terracotta hover:text-terracotta-dark font-semibold transition-colors"
+            className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider text-terracotta-dark hover:text-charcoal font-medium transition-colors"
           >
             <RotateCcw className="h-3 w-3" />
-            Reset
+            <span>Reset</span>
           </button>
         )}
       </div>
 
-      {/* Room Category */}
-      <div className="space-y-3">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-charcoal block">
-          Room
-        </span>
-        <div className="space-y-1.5">
-          {rooms.map((room) => (
+      {/* Room */}
+      <FilterSection title="Room" defaultOpen>
+        {rooms.map((room) => {
+          const isSelected =
+            filters.roomCategory === room.id ||
+            (!filters.roomCategory && room.id === "all");
+          return (
             <label
               key={room.id}
-              className="flex items-center justify-between text-xs text-charcoal hover:text-terracotta cursor-pointer py-1"
+              className="flex items-center justify-between py-1 px-1.5 -mx-1.5 rounded-sm text-xs cursor-pointer hover:bg-parchment/70 transition-colors"
             >
-              <span className={filters.roomCategory === room.id ? "font-bold text-terracotta" : "font-normal"}>
+              <span
+                className={
+                  isSelected
+                    ? "font-medium text-charcoal"
+                    : "font-normal text-stone-muted hover:text-charcoal"
+                }
+              >
                 {room.label}
               </span>
               <input
                 type="radio"
                 name="roomFilter"
-                checked={filters.roomCategory === room.id || (!filters.roomCategory && room.id === "all")}
-                onChange={() => onChange({ ...filters, roomCategory: room.id })}
-                className="accent-charcoal"
+                checked={isSelected}
+                onChange={() =>
+                  onChange({ ...filters, roomCategory: room.id, page: 1 })
+                }
+                className="sr-only"
               />
+              <span
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-colors ${
+                  isSelected
+                    ? "border-charcoal bg-charcoal"
+                    : "border-warm-stone-dark/70 bg-white"
+                }`}
+              >
+                {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+              </span>
             </label>
-          ))}
-        </div>
-      </div>
+          );
+        })}
+      </FilterSection>
 
-      {/* Furniture Category */}
-      <div className="space-y-3 pt-4 border-t border-border">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-charcoal block">
-          Category
-        </span>
-        <div className="space-y-1.5">
-          {categories.map((cat) => (
+      {/* Category */}
+      <FilterSection title="Category" defaultOpen>
+        {categories.map((cat) => {
+          const isSelected =
+            filters.category === cat.id ||
+            (!filters.category && cat.id === "all");
+          return (
             <label
               key={cat.id}
-              className="flex items-center justify-between text-xs text-charcoal hover:text-terracotta cursor-pointer py-1"
+              className="flex items-center justify-between py-1 px-1.5 -mx-1.5 rounded-sm text-xs cursor-pointer hover:bg-parchment/70 transition-colors"
             >
-              <span className={filters.category === cat.id ? "font-bold text-terracotta" : "font-normal"}>
+              <span
+                className={
+                  isSelected
+                    ? "font-medium text-charcoal"
+                    : "font-normal text-stone-muted hover:text-charcoal"
+                }
+              >
                 {cat.label}
               </span>
               <input
                 type="radio"
                 name="categoryFilter"
-                checked={filters.category === cat.id || (!filters.category && cat.id === "all")}
-                onChange={() => onChange({ ...filters, category: cat.id })}
-                className="accent-charcoal"
+                checked={isSelected}
+                onChange={() =>
+                  onChange({ ...filters, category: cat.id, page: 1 })
+                }
+                className="sr-only"
               />
+              <span
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-colors ${
+                  isSelected
+                    ? "border-charcoal bg-charcoal"
+                    : "border-warm-stone-dark/70 bg-white"
+                }`}
+              >
+                {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+              </span>
             </label>
-          ))}
-        </div>
-      </div>
+          );
+        })}
+      </FilterSection>
 
       {/* Curated Collection */}
-      <div className="space-y-3 pt-4 border-t border-border">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-charcoal block">
-          Curated Collection
-        </span>
-        <div className="space-y-1.5">
-          {collections.map((col) => (
+      <FilterSection title="Curated Collection" defaultOpen={false}>
+        {collections.map((col) => {
+          const isSelected =
+            filters.collection === col.id ||
+            (!filters.collection && col.id === "all");
+          return (
             <label
               key={col.id}
-              className="flex items-center justify-between text-xs text-charcoal hover:text-terracotta cursor-pointer py-1"
+              className="flex items-center justify-between py-1 px-1.5 -mx-1.5 rounded-sm text-xs cursor-pointer hover:bg-parchment/70 transition-colors"
             >
-              <span className={filters.collection === col.id ? "font-bold text-terracotta" : "font-normal"}>
+              <span
+                className={
+                  isSelected
+                    ? "font-medium text-charcoal"
+                    : "font-normal text-stone-muted hover:text-charcoal"
+                }
+              >
                 {col.label}
               </span>
               <input
                 type="radio"
                 name="collectionFilter"
-                checked={filters.collection === col.id || (!filters.collection && col.id === "all")}
-                onChange={() => onChange({ ...filters, collection: col.id })}
-                className="accent-charcoal"
+                checked={isSelected}
+                onChange={() =>
+                  onChange({ ...filters, collection: col.id, page: 1 })
+                }
+                className="sr-only"
               />
+              <span
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-colors ${
+                  isSelected
+                    ? "border-charcoal bg-charcoal"
+                    : "border-warm-stone-dark/70 bg-white"
+                }`}
+              >
+                {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+              </span>
             </label>
-          ))}
-        </div>
-      </div>
+          );
+        })}
+      </FilterSection>
 
-      {/* Availability Checks */}
-      <div className="space-y-3 pt-4 border-t border-border">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-charcoal block">
-          Availability
-        </span>
-        <div className="space-y-2">
-          <label className="flex items-center gap-2 text-xs text-charcoal cursor-pointer">
-            <input
-              type="checkbox"
-              checked={!!filters.inStockOnly}
-              onChange={(e) =>
-                onChange({ ...filters, inStockOnly: e.target.checked })
-              }
-              className="rounded-sm accent-charcoal"
-            />
-            <span>In Stock at Workshop</span>
-          </label>
+      {/* Availability */}
+      <FilterSection title="Availability" defaultOpen>
+        <label className="flex items-center justify-between py-1 px-1.5 -mx-1.5 rounded-sm text-xs cursor-pointer hover:bg-parchment/70 transition-colors">
+          <span className={filters.inStockOnly ? "font-medium text-charcoal" : "text-stone-muted"}>
+            In Stock at Workshop
+          </span>
+          <input
+            type="checkbox"
+            checked={!!filters.inStockOnly}
+            onChange={(e) =>
+              onChange({ ...filters, inStockOnly: e.target.checked, page: 1 })
+            }
+            className="sr-only"
+          />
+          <span
+            aria-hidden="true"
+            className={`w-3.5 h-3.5 rounded-sm border flex items-center justify-center transition-colors ${
+              filters.inStockOnly
+                ? "border-charcoal bg-charcoal text-white"
+                : "border-warm-stone-dark/70 bg-white"
+            }`}
+          >
+            {filters.inStockOnly && <Check className="h-2.5 w-2.5 stroke-[2.5]" />}
+          </span>
+        </label>
 
-          <label className="flex items-center gap-2 text-xs text-charcoal cursor-pointer">
-            <input
-              type="checkbox"
-              checked={!!filters.readyToShipOnly}
-              onChange={(e) =>
-                onChange({ ...filters, readyToShipOnly: e.target.checked })
-              }
-              className="rounded-sm accent-charcoal"
-            />
-            <span>Ready to Ship (&lt; 1 Week)</span>
-          </label>
-        </div>
-      </div>
+        <label className="flex items-center justify-between py-1 px-1.5 -mx-1.5 rounded-sm text-xs cursor-pointer hover:bg-parchment/70 transition-colors">
+          <span className={filters.readyToShipOnly ? "font-medium text-charcoal" : "text-stone-muted"}>
+            Ready to Ship (&lt; 1 Week)
+          </span>
+          <input
+            type="checkbox"
+            checked={!!filters.readyToShipOnly}
+            onChange={(e) =>
+              onChange({ ...filters, readyToShipOnly: e.target.checked, page: 1 })
+            }
+            className="sr-only"
+          />
+          <span
+            aria-hidden="true"
+            className={`w-3.5 h-3.5 rounded-sm border flex items-center justify-center transition-colors ${
+              filters.readyToShipOnly
+                ? "border-charcoal bg-charcoal text-white"
+                : "border-warm-stone-dark/70 bg-white"
+            }`}
+          >
+            {filters.readyToShipOnly && <Check className="h-2.5 w-2.5 stroke-[2.5]" />}
+          </span>
+        </label>
+      </FilterSection>
 
       {/* Price Range */}
-      <div className="space-y-3 pt-4 border-t border-border">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-charcoal block">
-          Price Range
-        </span>
-        <div className="grid grid-cols-2 gap-2 text-xs">
+      <FilterSection title="Price Range" defaultOpen>
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
           <div>
-            <label className="text-[10px] text-stone-muted block uppercase">Min ($)</label>
+            <label htmlFor="filter-min-price" className="text-[10px] text-stone-muted block uppercase mb-1">
+              Min ($)
+            </label>
             <input
+              id="filter-min-price"
               type="number"
+              min={0}
               placeholder="0"
-              value={filters.minPrice || ""}
+              value={filters.minPrice ?? ""}
               onChange={(e) =>
                 onChange({
                   ...filters,
                   minPrice: e.target.value ? Number(e.target.value) : undefined,
+                  page: 1,
                 })
               }
-              className="w-full h-9 px-2 border border-border rounded-sm text-xs bg-white focus:border-charcoal focus:outline-none"
+              className="w-full h-8 px-2 border border-border rounded-sm text-xs text-charcoal bg-white focus:border-charcoal focus:outline-none"
             />
           </div>
           <div>
-            <label className="text-[10px] text-stone-muted block uppercase">Max ($)</label>
+            <label htmlFor="filter-max-price" className="text-[10px] text-stone-muted block uppercase mb-1">
+              Max ($)
+            </label>
             <input
+              id="filter-max-price"
               type="number"
+              min={0}
               placeholder="10000"
-              value={filters.maxPrice || ""}
+              value={filters.maxPrice ?? ""}
               onChange={(e) =>
                 onChange({
                   ...filters,
                   maxPrice: e.target.value ? Number(e.target.value) : undefined,
+                  page: 1,
                 })
               }
-              className="w-full h-9 px-2 border border-border rounded-sm text-xs bg-white focus:border-charcoal focus:outline-none"
+              className="w-full h-8 px-2 border border-border rounded-sm text-xs text-charcoal bg-white focus:border-charcoal focus:outline-none"
             />
           </div>
         </div>
-      </div>
+      </FilterSection>
     </aside>
   );
 }

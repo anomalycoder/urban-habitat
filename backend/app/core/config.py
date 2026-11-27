@@ -59,5 +59,14 @@ class Settings(BaseSettings):
         extra="allow",
     )
 
+    def validate_production_security(self) -> None:
+        if self.ENVIRONMENT.lower() == "production":
+            if self.SECRET_KEY == "furniview-editorial-luxury-jwt-secret-key-production-replace-32chars":
+                raise RuntimeError("Production SECRET_KEY must be overridden via environment variable.")
+            if self.DEBUG:
+                raise RuntimeError("DEBUG must be False in production.")
+            if self.STRIPE_SECRET_KEY.startswith("sk_test_furniview_"):
+                raise RuntimeError("Production STRIPE_SECRET_KEY must be configured.")
+
 
 settings = Settings()

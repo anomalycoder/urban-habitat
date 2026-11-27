@@ -1,6 +1,6 @@
-import { X, ChevronRight, User, Store, ShieldCheck } from "lucide-react";
+import { ChevronRight, User, Heart, LogIn, LogOut, Store } from "lucide-react";
 import { Drawer } from "@/components/ui/Drawer";
-import { FurnitureCategory, RoomCategory, UserRole } from "@/types";
+import { FurnitureCategory, RoomCategory } from "@/types";
 import { useAuthStore } from "@/stores/authStore";
 
 interface MobileNavProps {
@@ -11,20 +11,23 @@ interface MobileNavProps {
     category?: FurnitureCategory;
     collection?: string;
   }) => void;
+  onNavigateWishlist: () => void;
   onNavigateAccount: () => void;
+  onNavigateAuth: (mode?: "login" | "register") => void;
   onNavigateSeller: () => void;
-  onNavigateAdmin: () => void;
+  onNavigateAdmin?: () => void;
 }
 
 export function MobileNav({
   isOpen,
   onClose,
   onNavigateCatalog,
+  onNavigateWishlist,
   onNavigateAccount,
+  onNavigateAuth,
   onNavigateSeller,
-  onNavigateAdmin,
 }: MobileNavProps) {
-  const { activeRole, switchUserRole } = useAuthStore();
+  const { currentUser, logout } = useAuthStore();
 
   const handleCategoryClick = (params: {
     room?: RoomCategory;
@@ -35,16 +38,8 @@ export function MobileNav({
     onClose();
   };
 
-  const handleRoleClick = (role: UserRole) => {
-    switchUserRole(role);
-    onClose();
-    if (role === "customer") onNavigateAccount();
-    if (role === "seller") onNavigateSeller();
-    if (role === "admin") onNavigateAdmin();
-  };
-
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} position="left" title="FurniView">
+    <Drawer isOpen={isOpen} onClose={onClose} position="left" title="Urban Habitat">
       <div className="space-y-6">
         {/* Rooms Section */}
         <div>
@@ -60,9 +55,10 @@ export function MobileNav({
               { id: "outdoor", label: "Outdoor & Terrace" },
             ].map((room) => (
               <button
+                type="button"
                 key={room.id}
                 onClick={() => handleCategoryClick({ room: room.id as RoomCategory })}
-                className="w-full flex items-center justify-between py-2 text-sm text-charcoal hover:text-terracotta border-b border-border/50 text-left font-medium"
+                className="w-full flex items-center justify-between py-2.5 text-sm text-charcoal hover:text-terracotta border-b border-border/50 text-left font-medium"
               >
                 <span>{room.label}</span>
                 <ChevronRight className="h-4 w-4 text-stone-muted" />
@@ -86,11 +82,12 @@ export function MobileNav({
               { id: "decor", label: "Home Decor" },
             ].map((cat) => (
               <button
+                type="button"
                 key={cat.id}
                 onClick={() =>
                   handleCategoryClick({ category: cat.id as FurnitureCategory })
                 }
-                className="w-full flex items-center justify-between py-2 text-sm text-charcoal hover:text-terracotta border-b border-border/50 text-left"
+                className="w-full flex items-center justify-between py-2.5 text-sm text-charcoal hover:text-terracotta border-b border-border/50 text-left"
               >
                 <span>{cat.label}</span>
                 <ChevronRight className="h-4 w-4 text-stone-muted" />
@@ -99,47 +96,77 @@ export function MobileNav({
           </div>
         </div>
 
-        {/* Persona Switcher for demonstration */}
+        {/* Customer Account & Wishlist */}
         <div className="pt-4 border-t border-border">
           <span className="text-[10px] font-semibold uppercase tracking-widest text-stone-muted block mb-3">
-            Switch Experience
+            Account &amp; Collection
           </span>
           <div className="space-y-2">
             <button
-              onClick={() => handleRoleClick("customer")}
-              className={`w-full flex items-center gap-3 p-3 rounded-sm border text-xs text-left ${
-                activeRole === "customer"
-                  ? "border-charcoal bg-parchment font-semibold"
-                  : "border-border text-stone-muted"
-              }`}
+              type="button"
+              onClick={() => {
+                onClose();
+                onNavigateWishlist();
+              }}
+              className="w-full flex items-center gap-3 p-3 min-h-[44px] rounded-sm border border-border text-xs text-charcoal hover:bg-parchment text-left"
             >
-              <User className="h-4 w-4" />
-              <span>Customer Storefront</span>
+              <Heart className="h-4 w-4 stroke-[1.5]" />
+              <span>Saved Pieces (Wishlist)</span>
             </button>
 
-            <button
-              onClick={() => handleRoleClick("seller")}
-              className={`w-full flex items-center gap-3 p-3 rounded-sm border text-xs text-left ${
-                activeRole === "seller"
-                  ? "border-charcoal bg-parchment font-semibold"
-                  : "border-border text-stone-muted"
-              }`}
-            >
-              <Store className="h-4 w-4 text-terracotta" />
-              <span>Seller Portal (Nordic Atelier)</span>
-            </button>
+            {currentUser ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigateAccount();
+                  }}
+                  className="w-full flex items-center gap-3 p-3 min-h-[44px] rounded-sm border border-charcoal bg-parchment text-xs font-semibold text-charcoal text-left"
+                >
+                  <User className="h-4 w-4 stroke-[1.5]" />
+                  <span>My Account ({currentUser.fullName})</span>
+                </button>
 
-            <button
-              onClick={() => handleRoleClick("admin")}
-              className={`w-full flex items-center gap-3 p-3 rounded-sm border text-xs text-left ${
-                activeRole === "admin"
-                  ? "border-charcoal bg-parchment font-semibold"
-                  : "border-border text-stone-muted"
-              }`}
-            >
-              <ShieldCheck className="h-4 w-4" />
-              <span>Marketplace Admin Dashboard</span>
-            </button>
+                {currentUser.role === "seller" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onNavigateSeller();
+                    }}
+                    className="w-full flex items-center gap-3 p-3 min-h-[44px] rounded-sm border border-border text-xs text-terracotta-dark text-left"
+                  >
+                    <Store className="h-4 w-4 stroke-[1.5]" />
+                    <span>Open Studio Portal</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    onClose();
+                    await logout();
+                  }}
+                  className="w-full flex items-center gap-3 p-3 min-h-[44px] rounded-sm border border-border text-xs text-rose-700 text-left"
+                >
+                  <LogOut className="h-4 w-4 stroke-[1.5]" />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onNavigateAuth("login");
+                }}
+                className="w-full flex items-center gap-3 p-3 min-h-[44px] rounded-sm border border-charcoal bg-charcoal text-white text-xs font-medium text-left"
+              >
+                <LogIn className="h-4 w-4 stroke-[1.5]" />
+                <span>Sign In / Create Account</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

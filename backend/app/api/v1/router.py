@@ -9,12 +9,16 @@ from backend.app.api.v1.endpoints import (
     shipping,
     payments,
     promotions,
+    cart,
+    wishlist,
 )
 
 api_router = APIRouter()
 
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])
 api_router.include_router(products.router, prefix="/products", tags=["Products & Catalog"])
+api_router.include_router(cart.router, prefix="/cart", tags=["Shopping Bag"])
+api_router.include_router(wishlist.router, prefix="/wishlist", tags=["Wishlist"])
 api_router.include_router(orders.router, prefix="/orders", tags=["Orders & Checkout"])
 api_router.include_router(sellers.router, prefix="/sellers", tags=["Sellers & Multi-Vendor"])
 api_router.include_router(admin.router, prefix="/admin", tags=["Admin Operations"])

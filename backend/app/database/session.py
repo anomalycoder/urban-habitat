@@ -5,7 +5,7 @@ from backend.app.core.config import settings
 
 engine_kwargs = {}
 if "sqlite" in settings.DATABASE_URL:
-    engine_kwargs["connect_args"] = {"check_same_thread": False}
+    engine_kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
 else:
     engine_kwargs.update({
         "pool_size": 10,

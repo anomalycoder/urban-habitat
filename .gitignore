@@ -51,3 +51,8 @@ wheels/
 # SQLite
 *.db
 *.sqlite3
+
+# Scratch / temp
+scratch/
+scratch_img/
+

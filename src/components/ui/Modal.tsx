@@ -61,7 +61,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         className={cn(
-          "relative w-full rounded-sm bg-white p-6 sm:p-8 shadow-dropdown z-10 my-8 transition-all duration-200 border border-border",
+          "relative w-full max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-3rem)] overflow-y-auto rounded-sm bg-white p-5 sm:p-7 shadow-dropdown z-10 my-auto transition-all duration-200 border border-border",
           maxWidths[maxWidth],
           className
         )}
@@ -69,7 +69,7 @@ export function Modal({
         <button
           onClick={onClose}
           aria-label="Close dialog"
-          className="absolute right-4 top-4 p-2 text-stone-muted hover:text-charcoal transition-colors rounded-sm hover:bg-light-grey"
+          className="sticky sm:absolute right-0 sm:right-4 top-0 sm:top-4 float-right sm:float-none z-20 p-2 bg-white/90 text-stone-muted hover:text-charcoal transition-colors rounded-sm hover:bg-light-grey"
         >
           <X className="h-5 w-5" />
         </button>

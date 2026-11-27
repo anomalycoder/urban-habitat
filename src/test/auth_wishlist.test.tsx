@@ -1,60 +1,75 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { useAuthStore } from "@/stores/authStore";
 import { useWishlistStore } from "@/stores/wishlistStore";
 import { useCartStore } from "@/stores/cartStore";
 import { ProductCard } from "@/features/catalog/ProductCard";
-import { INITIAL_PRODUCTS, INITIAL_USERS } from "@/services/mockData";
+import { INITIAL_PRODUCTS } from "@/services/mockData";
+import { api } from "@/services/api";
 
 describe("Authentication Store", () => {
   beforeEach(() => {
-    useAuthStore.getState().switchUserRole("customer");
+    useAuthStore.setState({
+      currentUser: null,
+      activeRole: null,
+      isHydrated: true,
+      sessionExpiredMessage: null,
+    });
   });
 
-  it("initializes with customer user Eleanor Vance", () => {
+  it("initializes unauthenticated by default with no auto-login user", () => {
     const { currentUser, activeRole } = useAuthStore.getState();
-    expect(activeRole).toBe("customer");
-    expect(currentUser.fullName).toBe("Eleanor Vance");
+    expect(currentUser).toBeNull();
+    expect(activeRole).toBeNull();
   });
 
-  it("switches role to seller", () => {
-    useAuthStore.getState().switchUserRole("seller");
-    const { currentUser, activeRole } = useAuthStore.getState();
-    expect(activeRole).toBe("seller");
-    expect(currentUser.role).toBe("seller");
-    expect(currentUser.sellerId).toBe("sel-nordic-craft");
+  it("authenticates user via login and sets server-returned role", async () => {
+    const spy = vi.spyOn(api, "login").mockResolvedValueOnce({
+      user: {
+        id: "usr-test-1",
+        email: "patron@example.com",
+        fullName: "Patron User",
+        role: "customer",
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+      token: "jwt-token",
+    });
+
+    const user = await useAuthStore.getState().login("patron@example.com", "Password123!");
+    expect(user.email).toBe("patron@example.com");
+    expect(useAuthStore.getState().activeRole).toBe("customer");
+    expect(useAuthStore.getState().currentUser?.fullName).toBe("Patron User");
+    spy.mockRestore();
   });
 
-  it("switches role to admin", () => {
-    useAuthStore.getState().switchUserRole("admin");
-    const { currentUser, activeRole } = useAuthStore.getState();
-    expect(activeRole).toBe("admin");
-    expect(currentUser.role).toBe("admin");
-    expect(currentUser.email).toBe("director@furniview.com");
-  });
-
-  it("sets user explicitly", () => {
-    const customUser = {
-      id: "usr-custom",
-      email: "architect@atelier.com",
-      fullName: "Julian Sterling",
-      role: "customer" as const,
+  it("clears user state on logout and sets session expiration message on expireSession", async () => {
+    const logoutSpy = vi.spyOn(api, "logout").mockResolvedValueOnce(undefined);
+    useAuthStore.getState().setUser({
+      id: "usr-2",
+      email: "member@example.com",
+      fullName: "Member",
+      role: "customer",
       createdAt: "2026-01-01",
-    };
-    useAuthStore.getState().setUser(customUser);
-    const { currentUser, activeRole } = useAuthStore.getState();
-    expect(currentUser.id).toBe("usr-custom");
-    expect(activeRole).toBe("customer");
+    });
+
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState().currentUser).toBeNull();
+    expect(useAuthStore.getState().activeRole).toBeNull();
+
+    useAuthStore.getState().expireSession();
+    expect(useAuthStore.getState().sessionExpiredMessage).toMatch(/expired/i);
+    logoutSpy.mockRestore();
   });
 });
 
 describe("Wishlist Store", () => {
   beforeEach(() => {
+    useAuthStore.setState({ currentUser: null, activeRole: null });
     useWishlistStore.getState().clearWishlist();
     useCartStore.setState({ items: [] });
   });
 
-  it("toggles item into and out of wishlist", () => {
+  it("toggles item into and out of wishlist without duplicates", () => {
     const product = INITIAL_PRODUCTS[0];
     const added = useWishlistStore.getState().toggleWishlist(product);
     expect(added).toBe(true);
@@ -80,7 +95,6 @@ describe("Wishlist Store", () => {
     const product = INITIAL_PRODUCTS[0];
     useWishlistStore.getState().toggleWishlist(product);
 
-    // Add variant to cart
     useCartStore.getState().addItem({
       productId: product.id,
       variantId: product.variants[0].id,
@@ -102,7 +116,7 @@ describe("Wishlist Store", () => {
 });
 
 describe("ProductCard Component Accessibility & Visual Elements", () => {
-  it("renders product title, price and badges accurately", () => {
+  it("renders product title, price and rating accurately", () => {
     const product = INITIAL_PRODUCTS[0];
     render(
       <ProductCard
@@ -114,7 +128,7 @@ describe("ProductCard Component Accessibility & Visual Elements", () => {
 
     expect(screen.getByText(product.title)).toBeDefined();
     expect(screen.getByText(`$${product.basePrice.toLocaleString()}`)).toBeDefined();
-    expect(screen.getByText(/Nordic Atelier Oslo/)).toBeDefined();
+    expect(screen.getByText(new RegExp(`★ ${product.rating.toFixed(1)}`))).toBeDefined();
   });
 
   it("displays color swatch options with titles", () => {

@@ -5,6 +5,7 @@ import { api } from "@/services/api";
 import { Order, ShippingAddress, DeliveryTier } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PaymentMethodLogos } from "@/components/ui/PaymentMethodLogos";
 import { DeliveryTierSelector } from "@/features/product/DeliveryTierSelector";
 import { formatCurrency } from "@/lib/utils";
 import {
@@ -46,27 +47,28 @@ export function MultiStepCheckout({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Address state
+  const nameParts = (currentUser?.fullName || "").trim().split(/\s+/);
   const [shippingAddress, setShippingAddress] = useState<ShippingAddress>({
-    firstName: currentUser.fullName.split(" ")[0] || "Eleanor",
-    lastName: currentUser.fullName.split(" ")[1] || "Vance",
-    email: currentUser.email || "eleanor.vance@atelier-arch.com",
-    phone: currentUser.phone || "+1 (415) 890-2134",
-    streetAddress: "450 Sutter St, Penthouse B",
-    apartmentSuite: "Suite 1400",
-    city: "San Francisco",
-    stateProvince: "CA",
-    postalCode: "94108",
+    firstName: nameParts[0] || "",
+    lastName: nameParts.slice(1).join(" ") || "",
+    email: currentUser?.email || "",
+    phone: currentUser?.phone || "",
+    streetAddress: "",
+    apartmentSuite: "",
+    city: "",
+    stateProvince: "",
+    postalCode: "",
     country: "United States",
     hasStairs: false,
     hasFreightElevator: true,
-    deliveryNotes: "Call concierge 30 mins before arrival for freight dock booking.",
+    deliveryNotes: "",
   });
 
   // Simulated Payment Form State
   const [cardNumber, setCardNumber] = useState("4242 •••• •••• 4242");
   const [cardExpiry, setCardExpiry] = useState("12/28");
   const [cardCvc, setCardCvc] = useState("889");
-  const [cardholderName, setCardholderName] = useState(currentUser.fullName);
+  const [cardholderName, setCardholderName] = useState(currentUser?.fullName || "");
 
   const sub = subtotal();
   const ship = shippingFee();
@@ -91,8 +93,8 @@ export function MultiStepCheckout({
     setIsSubmitting(true);
     try {
       const order = await api.createOrder({
-        customerId: currentUser.id,
-        customerName: `${shippingAddress.firstName} ${shippingAddress.lastName}`,
+        customerId: currentUser?.id || "",
+        customerName: `${shippingAddress.firstName} ${shippingAddress.lastName}`.trim(),
         customerEmail: shippingAddress.email,
         items,
         subtotal: sub,
@@ -473,7 +475,14 @@ export function MultiStepCheckout({
                   </div>
                 </div>
 
-                <div className="flex gap-3 pt-4">
+                <div className="pt-2 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span className="text-[11px] uppercase tracking-wider text-stone-muted font-medium">
+                    Accepted Methods
+                  </span>
+                  <PaymentMethodLogos theme="light" />
+                </div>
+
+                <div className="flex gap-3 pt-2">
                   <Button
                     type="button"
                     variant="outline"

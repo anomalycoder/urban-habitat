@@ -36,7 +36,34 @@ DELIVERY_TIER_CONFIG = {
 
 class OrderService:
     @staticmethod
-    def _format_order(order: Order) -> Dict[str, Any]:
+    def _resolve_thumbnail(item: OrderItem, db: Optional[Session] = None) -> str:
+        raw = item.thumbnail_url or ""
+        broken_patterns = ("photo-1580481077190", "photo-1595428774223", "photo-1505693416388")
+        is_broken_or_incomplete = (
+            not raw
+            or any(p in raw for p in broken_patterns) and "auto=format" not in raw
+            or "photo-1580481077190" in raw
+        )
+        if not is_broken_or_incomplete:
+            return raw
+
+        if db is not None and item.variant_id:
+            variant = db.get(ProductVariant, item.variant_id)
+            if variant and isinstance(variant.images_json, dict):
+                hero = variant.images_json.get("hero")
+                if hero:
+                    return hero
+
+        fallback_map = {
+            "prod-1": "/product-sofa-1.jpg",
+            "prod-2": "/product-table-1.jpg",
+            "prod-3": "/product-chair-1.jpg",
+            "prod-4": "/product-credenza-1.jpg",
+        }
+        return fallback_map.get(item.product_id, "/product-sofa-1.jpg")
+
+    @staticmethod
+    def _format_order(order: Order, db: Optional[Session] = None) -> Dict[str, Any]:
         items = []
         for it in order.items:
             items.append({
@@ -45,7 +72,7 @@ class OrderService:
                 "variantId": it.variant_id,
                 "title": it.title,
                 "colorName": it.color_name,
-                "thumbnail": it.thumbnail_url,
+                "thumbnail": OrderService._resolve_thumbnail(it, db),
                 "unitPrice": it.unit_price,
                 "quantity": it.quantity,
                 "totalPrice": it.total_price,
@@ -282,6 +309,28 @@ class OrderService:
         return cls._format_order(order)
 
     @classmethod
+    def request_return(cls, db: Session, order_id: str, reason: Optional[str] = None) -> Dict[str, Any]:
+        order = db.get(Order, order_id)
+        if not order:
+            raise EntityNotFoundException("Order", order_id)
+
+        if order.status != "delivered":
+            raise BadRequestException("Returns can only be requested for delivered orders.")
+
+        old_status = order.status
+        order.status = "return_requested"
+        history = OrderStatusHistory(
+            order_id=order.id,
+            from_status=old_status,
+            to_status="return_requested",
+            notes=reason or "Customer requested freight pickup & return.",
+        )
+        db.add(history)
+        db.commit()
+        db.refresh(order)
+        return cls._format_order(order, db)
+
+    @classmethod
     def get_by_id(cls, db: Session, order_id: str) -> Optional[Dict[str, Any]]:
         order = db.scalars(
             select(Order).where(
@@ -290,19 +339,19 @@ class OrderService:
         ).first()
         if not order:
             return None
-        return cls._format_order(order)
+        return cls._format_order(order, db)
 
     @classmethod
     def get_customer_orders(cls, db: Session, customer_id: str) -> List[Dict[str, Any]]:
         orders = db.scalars(
             select(Order).where(Order.user_id == customer_id).order_by(desc(Order.created_at))
         ).all()
-        return [cls._format_order(o) for o in orders]
+        return [cls._format_order(o, db) for o in orders]
 
     @classmethod
     def get_all_orders(cls, db: Session) -> List[Dict[str, Any]]:
         orders = db.scalars(select(Order).order_by(desc(Order.created_at))).all()
-        return [cls._format_order(o) for o in orders]
+        return [cls._format_order(o, db) for o in orders]
 
     @classmethod
     def update_status(cls, db: Session, order_id: str, new_status: str, notes: Optional[str] = None) -> bool:

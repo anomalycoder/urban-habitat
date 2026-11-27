@@ -43,6 +43,34 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    request: Request,
+    db: Session = Depends(get_db),
+    bearer: Optional[HTTPAuthorizationCredentials] = Depends(security),
+) -> Optional[User]:
+    token = None
+    if "access_token" in request.cookies:
+        token = request.cookies.get("access_token")
+    elif bearer:
+        token = bearer.credentials
+
+    if not token:
+        return None
+
+    payload = decode_token(token)
+    if not payload or payload.get("type") != "access":
+        return None
+
+    user_id = payload.get("sub")
+    if not user_id:
+        return None
+
+    user = db.get(User, user_id)
+    if not user or not user.is_active:
+        return None
+    return user
+
+
 def get_current_active_user(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 

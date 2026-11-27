@@ -7,8 +7,26 @@ export interface User {
   role: UserRole;
   phone?: string;
   avatarUrl?: string;
+  isVerified?: boolean;
   sellerId?: string; // Connected vendor profile
   createdAt: string;
+}
+
+export interface AddressRecord {
+  id: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  streetAddress: string;
+  apartmentSuite?: string;
+  city: string;
+  stateProvince: string;
+  postalCode: string;
+  country: string;
+  isDefault?: boolean;
+  hasStairs: boolean;
+  hasFreightElevator: boolean;
+  deliveryNotes?: string;
 }
 
 export type RoomCategory =
@@ -123,6 +141,8 @@ export interface CartItem {
   fabricName: string;
   unitPrice: number;
   quantity: number;
+  availableStock?: number;
+  inStock?: boolean;
   thumbnail: string;
   dimensions: SpatialDimensions;
   requiresFreight: boolean;
@@ -137,6 +157,7 @@ export type OrderStatus =
   | "out_for_delivery"
   | "delivered"
   | "cancelled"
+  | "return_requested"
   | "refunded";
 
 export interface ShippingAddress {
@@ -231,4 +252,6 @@ export interface ProductFilters {
   inStockOnly?: boolean;
   readyToShipOnly?: boolean;
   sortBy?: "featured" | "price-asc" | "price-desc" | "rating" | "newest";
+  page?: number;
+  limit?: number;
 }

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { useToastStore } from "@/stores/toastStore";
+import { useAuthStore } from "@/stores/authStore";
 import {
   Store,
   Package,
@@ -36,7 +37,8 @@ interface SellerDashboardProps {
 }
 
 export function SellerDashboard({ onReturnToStorefront }: SellerDashboardProps) {
-  const sellerId = "sel-nordic-craft"; // Current demo seller: Nordic Atelier Oslo
+  const { currentUser } = useAuthStore();
+  const sellerId = currentUser?.sellerId || "sel-nordic-craft";
   const { addToast } = useToastStore();
 
   const [activeTab, setActiveTab] = useState<

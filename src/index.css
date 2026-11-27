@@ -4,8 +4,11 @@
 
 @layer base {
   :root {
+    --scrollbar-width: 8px;
+    --header-height: 4rem;
+    --hero-border-width: 12px;
     --color-white: #FFFFFF;
-    --color-off-white: #F7F6F3;
+    --color-off-white: #F8F7F4;
     --color-charcoal: #191919;
     --color-secondary-text: #77736E;
     --color-terracotta: #B87954;
@@ -13,39 +16,120 @@
     --color-light-grey: #EAE8E4;
   }
 
-  body {
-    background-color: #F7F6F3;
-    color: #191919;
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+  @media (min-width: 640px) {
+    :root {
+      --hero-border-width: 18px;
+    }
   }
 
-  /* Custom subtle scrollbar */
+  @media (min-width: 1024px) {
+    :root {
+      --hero-border-width: 24px;
+    }
+  }
+
+  html {
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: #FFFFFF;
+    color: #191919;
+    font-family: 'Manrope', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  h1, h2, .font-heading {
+    font-family: 'Cinzel', Georgia, serif;
+    letter-spacing: 0.02em;
+  }
+
+  /* Accessible keyboard focus indicators */
+  :focus-visible {
+    outline: 2px solid #191919;
+    outline-offset: 2px;
+  }
+
+  /* Respect user reduced-motion preferences */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* Custom white scrollbar */
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: var(--scrollbar-width);
+    height: var(--scrollbar-width);
   }
   ::-webkit-scrollbar-track {
-    background: #F7F6F3;
+    background: #FFFFFF;
   }
   ::-webkit-scrollbar-thumb {
-    background: #D8D0C5;
-    border-radius: 2px;
+    background: #FFFFFF;
+    border: 1.5px solid #EAE8E4;
+    border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #77736E;
+    background: #F7F6F3;
+    border-color: #D8D0C5;
   }
 }
 
 @layer utilities {
-  .font-serif-luxury {
+  .font-serif-luxury,
+  .font-playfair {
     font-family: 'Playfair Display', Georgia, serif;
   }
   .font-cormorant {
     font-family: 'Cormorant Garamond', Georgia, serif;
   }
+  .font-bodoni,
+  .font-didone {
+    font-family: 'Bodoni Moda', 'Didot', 'Bodoni MT', Georgia, serif;
+    font-optical-sizing: auto;
+    font-style: normal;
+  }
+  .font-instrument {
+    font-family: 'Instrument Serif', Georgia, serif;
+  }
+  .font-prata {
+    font-family: 'Prata', Georgia, serif;
+  }
+  .font-italiana {
+    font-family: 'Italiana', Georgia, serif;
+  }
+  .font-dm-serif {
+    font-family: 'DM Serif Display', Georgia, serif;
+  }
+  .font-cinzel,
+  .font-serif {
+    font-family: 'Cinzel', Georgia, serif;
+    letter-spacing: 0.02em;
+  }
+  .font-subfont,
+  .font-sans {
+    font-family: 'Plus Jakarta Sans', 'Manrope', system-ui, -apple-system, sans-serif;
+  }
+  .font-body {
+    font-family: 'Manrope', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
   .editorial-border {
     border-color: #EAE8E4;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 }

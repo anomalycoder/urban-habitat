@@ -17,7 +17,7 @@ export default {
       colors: {
         // FurniView Primary Editorial Palette
         canvas: "#FFFFFF",
-        parchment: "#F7F6F3",
+        parchment: "#F8F7F4",
         charcoal: "#191919",
         "stone-muted": "#77736E",
         
@@ -38,7 +38,7 @@ export default {
         border: "#EAE8E4",
         input: "#EAE8E4",
         ring: "#191919",
-        background: "#F7F6F3",
+        background: "#FFFFFF",
         foreground: "#191919",
         primary: {
           DEFAULT: "#191919",
@@ -64,9 +64,20 @@ export default {
         },
       },
       fontFamily: {
-        serif: ["Playfair Display", "Cormorant Garamond", "Georgia", "serif"],
-        sans: ["Plus Jakarta Sans", "Inter", "system-ui", "-apple-system", "sans-serif"],
-        display: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+        cinzel: ["'Cinzel'", "Georgia", "serif"],
+        serif: ["'Cinzel'", "Georgia", "serif"],
+        display: ["'Cinzel'", "Georgia", "serif"],
+        sans: ["'Plus Jakarta Sans'", "'Manrope'", "system-ui", "-apple-system", "sans-serif"],
+        body: ["'Manrope'", "'Plus Jakarta Sans'", "system-ui", "-apple-system", "sans-serif"],
+        subfont: ["'Plus Jakarta Sans'", "'Manrope'", "system-ui", "-apple-system", "sans-serif"],
+        didone: ["'Bodoni Moda'", "Didot", "'Bodoni MT'", "Georgia", "serif"],
+        bodoni: ["'Bodoni Moda'", "Didot", "'Bodoni MT'", "Georgia", "serif"],
+        prata: ["'Prata'", "Georgia", "serif"],
+        italiana: ["'Italiana'", "Georgia", "serif"],
+        "dm-serif": ["'DM Serif Display'", "Georgia", "serif"],
+        instrument: ["'Instrument Serif'", "Georgia", "serif"],
+        cormorant: ["'Cormorant Garamond'", "Georgia", "serif"],
+        playfair: ["'Playfair Display'", "Georgia", "serif"],
       },
       borderRadius: {
         none: "0",
